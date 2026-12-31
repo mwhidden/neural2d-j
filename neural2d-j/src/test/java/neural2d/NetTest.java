@@ -12,6 +12,7 @@ import neural2d.config.NetConfig;
 import neural2d.config.SampleConfig;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import org.junit.Test;
@@ -250,7 +251,7 @@ public class NetTest
                 "<eta>0.01</eta><alpha>0.5</alpha><errorThreshold>0.001</errorThreshold>"
                 + "<shuffleSamples>false</shuffleSamples><reportEveryNth>100000</reportEveryNth>");
         Net net = create(xml, XOR);
-        assertTrue(net.train());
+        assertEquals(TrainingResult.SOLVED, net.train());
         assertTrue(net.validate());
 
         File f = File.createTempFile("trained", ".xml");
@@ -268,7 +269,7 @@ public class NetTest
     @Test
     public void testSinglePassIsNotReportedAsSolved() throws Exception
     {
-        assertFalse(create(net(layer("input", "i", "1x2", null, ""),
+        assertEquals(TrainingResult.PASS_LIMIT, create(net(layer("input", "i", "1x2", null, ""),
                 layer("layer", "a", "1x4", "i", ""), layer("output", "o", "1x1", "a", ""),
                 "<repeatSamples>false</repeatSamples>"), XOR).train());
     }
@@ -344,5 +345,131 @@ public class NetTest
         } finally {
             f.delete();
         }
+    }
+
+    private static String controlled(String params)
+    {
+        return net(layer("input", "i", "1x2", null, ""),
+                layer("layer", "a", "1x4", "i", ""), layer("output", "o", "1x1", "a", ""),
+                "<reportEveryNth>100000</reportEveryNth>" + params);
+    }
+
+    // Trains, and returns the log. Uses the net's own random weights.
+    private static List<PassResult> train(Net net, TrainingResult expected) throws Exception
+    {
+        net.sampleSet.loadSamples(SampleConfig.parseConfig(
+                new ByteArrayInputStream(XOR.getBytes("UTF-8")), true));
+        final List<PassResult> log = new ArrayList<>();
+        assertEquals(expected, net.train(new PassResult.Listener()
+        {
+            @Override
+            public void passFinished(PassResult result)
+            {
+                log.add(result);
+            }
+        }));
+        return log;
+    }
+
+    private static String csv(List<PassResult> log)
+    {
+        StringBuilder buff = new StringBuilder();
+        for(PassResult r: log){
+            buff.append(r.toCsv()).append('\n');
+        }
+        return buff.toString();
+    }
+
+    @Test
+    public void testPassLimitKeepsBestWeights() throws Exception
+    {
+        // This eta is far too high, so the error goes up and down
+        Net net = new Net(config(controlled("<seed>1</seed><eta>0.9</eta><alpha>0.5</alpha><dynamicEta>false</dynamicEta>"
+                + "<errorThreshold>0</errorThreshold><maxPasses>40</maxPasses>")));
+        List<PassResult> log = train(net, TrainingResult.PASS_LIMIT);
+        assertEquals(40, log.size());
+        double lowest = Double.POSITIVE_INFINITY;
+        for(PassResult r: log){
+            assertEquals(r.trainError < lowest, r.best);
+            lowest = Math.min(lowest, r.trainError);
+        }
+        assertTrue(log.get(39).trainError > lowest);
+        assertEquals(lowest, net.getBestPass().trainError, 0.0);
+        assertEquals(lowest, net.averageError(), 1e-12);
+    }
+
+    @Test
+    public void testSeedRepeatsRun() throws Exception
+    {
+        String params = "<maxPasses>20</maxPasses><testFraction>0.25</testFraction>";
+        String seeded = csv(train(new Net(config(controlled(params + "<seed>5</seed>"))), TrainingResult.PASS_LIMIT));
+        assertEquals(seeded, csv(train(new Net(config(controlled(params + "<seed>5</seed>"))), TrainingResult.PASS_LIMIT)));
+        assertFalse(seeded.equals(csv(train(new Net(config(controlled(params + "<seed>6</seed>"))), TrainingResult.PASS_LIMIT))));
+
+        // A seed that was chosen for us works too
+        Net net = new Net(config(controlled(params)));
+        String unseeded = csv(train(net, TrainingResult.PASS_LIMIT));
+        assertEquals(unseeded, csv(train(new Net(config(controlled(params + "<seed>" + net.getSeed() + "</seed>"))),
+                TrainingResult.PASS_LIMIT)));
+    }
+
+    @Test
+    public void testHeldBackSamples() throws Exception
+    {
+        Net net = new Net(config(controlled("<seed>1</seed><maxPasses>200</maxPasses><testFraction>0.25</testFraction>"
+                + "<errorThreshold>0</errorThreshold>")));
+        List<PassResult> log = train(net, TrainingResult.PASS_LIMIT);
+        assertEquals(3, net.sampleSet.getSamples().size());
+        assertEquals(1, net.sampleSet.getTestSamples().size());
+        assertFalse(net.sampleSet.getSamples().contains(net.sampleSet.getTestSamples().get(0)));
+        double lowest = Double.POSITIVE_INFINITY;
+        for(PassResult r: log){
+            lowest = Math.min(lowest, r.testError);
+        }
+        assertEquals(lowest, net.getBestPass().testError, 0.0);
+        // Nobody can guess the fourth XOR sample from the other three
+        PassResult last = log.get(199);
+        assertTrue(last.trainError < 0.01);
+        assertTrue(last.testError > 0.5);
+    }
+
+    @Test
+    public void testHoldingBackEverythingIsRejected() throws Exception
+    {
+        try {
+            train(new Net(config(controlled("<testFraction>0.9</testFraction>"))), null);
+            fail("Expected an IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("too few samples"));
+        }
+    }
+
+    @Test(timeout = 20000)
+    public void testStopTraining() throws Exception
+    {
+        final Net net = new Net(config(controlled("<seed>1</seed><errorThreshold>0</errorThreshold>")));
+        net.sampleSet.loadSamples(SampleConfig.parseConfig(
+                new ByteArrayInputStream(XOR.getBytes("UTF-8")), true));
+        assertEquals(TrainingResult.STOPPED, net.train(new PassResult.Listener()
+        {
+            @Override
+            public void passFinished(PassResult result)
+            {
+                if(result.pass == 10){
+                    net.stopTraining();
+                }
+            }
+        }));
+        assertNotNull(net.getBestPass());
+        assertEquals(net.getBestPass().trainError, net.averageError(), 1e-12);
+    }
+
+    @Test
+    public void testDivergence() throws Exception
+    {
+        String xml = net(layer("input", "i", "1x2", null, ""),
+                layer("layer", "a", "1x4", "i", "<tf>identity</tf>"),
+                layer("output", "o", "1x1", "a", "<tf>identity</tf>"), "<seed>1</seed><eta>50</eta>");
+        train(new Net(config(xml)), TrainingResult.DIVERGED);
     }
 }

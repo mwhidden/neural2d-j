@@ -3,7 +3,13 @@ package neural2d;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.concurrent.CountDownLatch;
 import neural2d.config.ConfigurationException;
 import neural2d.config.NetConfig;
 import neural2d.config.SampleConfig;
@@ -17,7 +23,10 @@ public class Neural2DJ
 {
 
     private Mode mode = null;
-    private File nom = null, outputFile = null;
+    // While training, save the best weights at most this often
+    private static final long CHECKPOINT_INTERVAL_MS = 30000;
+
+    private File nom = null, outputFile = null, logFile = null;
     private InputStream inputs = null;
     private File outputNOM = null;
     private boolean force = false;
@@ -55,11 +64,13 @@ public class Neural2DJ
 
     public static String usage()
     {
-        return "Usage: Neural2DJ train <NOM> <input file> <trained NOM> [--force|-f]\n"
+        return "Usage: Neural2DJ train <NOM> <input file> <trained NOM> [--log <file>] [--force|-f]\n"
                 + "             Train the network described by the NOM using the\n"
                 + "             given input file. The trained network is written to\n"
                 + "             the trained NOM file.\n"
-                + "           --force/-f if the trained NOM file exists, overwrite it.\n"
+                + "             Ctrl-C ends training early and saves the best weights.\n"
+                + "           --log writes the error after each pass to a CSV file.\n"
+                + "           --force/-f if an output file exists, overwrite it.\n"
                 + "        Neural2DJ validate <NOM> <inputs>\n"
                 + "             Validates that a trained network produces the target\n"
                 + "             outputs using the given input file.\n"
@@ -70,8 +81,12 @@ public class Neural2DJ
 
     private void parseArgs(String[] args) throws ConfigurationException, Net.SampleException
     {
+        boolean expectLogFile = false;
         for (String arg : args) {
-            if (mode == null) {
+            if (expectLogFile) {
+                logFile = new File(arg);
+                expectLogFile = false;
+            } else if (mode == null) {
                 try {
                     mode = Mode.valueOf(arg.toUpperCase());
                 } catch (IllegalArgumentException e) {
@@ -109,6 +124,9 @@ public class Neural2DJ
                     case "-f":
                         force = true;
                         break;
+                    case "--log":
+                        expectLogFile = true;
+                        break;
                     default:
                         if (outputFile != null) {
                             throw new IllegalArgumentException("Unexpected argument: " + arg);
@@ -128,14 +146,14 @@ public class Neural2DJ
             if (outputFile == null) {
                 throw new IllegalArgumentException("Missing output file for trained NOM.");
             }
-            if (outputFile.exists()) {
-                if (!force) {
-                    throw new IllegalArgumentException("Output file for trained NOM exists '"
-                            + outputFile + "'.");
-                }
-                if (!outputFile.isFile() || !outputFile.canWrite()) {
-                    throw new IllegalArgumentException("Cannot write to output file for trained NOM '"
-                            + outputFile + "'.");
+            if (expectLogFile) {
+                throw new IllegalArgumentException("Missing file name after --log.");
+            }
+            checkOutputFile("trained NOM", outputFile);
+            if (logFile != null) {
+                checkOutputFile("log", logFile);
+                if (logFile.getAbsoluteFile().equals(outputFile.getAbsoluteFile())) {
+                    throw new IllegalArgumentException("The log and the trained NOM must be different files.");
                 }
             }
         }
@@ -147,15 +165,112 @@ public class Neural2DJ
                 mode != Mode.RUN));
     }
 
+    private void checkOutputFile(String what, File file)
+    {
+        if (file.exists()) {
+            if (!force) {
+                throw new IllegalArgumentException("Output file for " + what + " exists '"
+                        + file + "'.");
+            }
+            if (!file.isFile() || !file.canWrite()) {
+                throw new IllegalArgumentException("Cannot write to output file for " + what + " '"
+                        + file + "'.");
+            }
+        }
+    }
+
+    // Write to a temporary file first, so that the output file is always complete.
+    private void saveNet() throws ConfigurationException
+    {
+        File temp = new File(outputFile.getPath() + ".tmp");
+        config.writeTrainedNOM(myNet, temp);
+        try {
+            Files.move(temp.toPath(), outputFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new ConfigurationException("Could not write '" + outputFile + "'.", e);
+        }
+    }
+
+    // Logs each pass, and saves the net now and then in case we get killed.
+    private class ProgressListener implements PassResult.Listener
+    {
+        private final PrintWriter log;
+        private long lastSaved = System.currentTimeMillis();
+
+        ProgressListener(PrintWriter log)
+        {
+            this.log = log;
+        }
+
+        @Override
+        public void passFinished(PassResult result)
+        {
+            if (log != null) {
+                log.println(result.toCsv());
+            }
+            // The net has its best weights right now, so there's no need to restore them.
+            if (result.best && System.currentTimeMillis() - lastSaved >= CHECKPOINT_INTERVAL_MS) {
+                try {
+                    saveNet();
+                } catch (ConfigurationException e) {
+                    System.err.println("Could not save the best weights so far: " + e.getMessage());
+                }
+                lastSaved = System.currentTimeMillis();
+            }
+        }
+    }
+
+    private void train() throws Net.SampleException, ConfigurationException
+    {
+        // On Ctrl-C the JVM runs this hook, and exits when it returns. Make it
+        // wait until the training thread has saved the net.
+        final CountDownLatch saved = new CountDownLatch(1);
+        Runtime.getRuntime().addShutdownHook(new Thread()
+        {
+            @Override
+            public void run()
+            {
+                myNet.stopTraining();
+                try {
+                    saved.await();
+                } catch (InterruptedException e) {
+                    // Nothing left to do but exit
+                }
+            }
+        });
+
+        System.out.println("Seed: " + myNet.getSeed());
+        try (PrintWriter log = logFile == null ? null
+                : new PrintWriter(new FileWriter(logFile), true)) {
+            if (log != null) {
+                log.println(PassResult.csvHeader());
+            }
+            TrainingResult result = myNet.train(new ProgressListener(log));
+            System.out.println("\n" + result.getMessage());
+            PassResult best = myNet.getBestPass();
+            if (best != null) {
+                System.out.println("Best " + best);
+            } else if (result == TrainingResult.DIVERGED) {
+                System.out.println("There are no usable weights to save.");
+                return;
+            }
+            System.out.println(result == TrainingResult.SOLVED || best == null
+                    ? "Saving weights..." : "Saving weights of the best pass...");
+            saveNet();
+            if (log != null && log.checkError()) {
+                System.err.println("The log '" + logFile + "' could not be written completely.");
+            }
+        } catch (IOException e) {
+            throw new ConfigurationException("Could not write log '" + logFile + "'.", e);
+        } finally {
+            saved.countDown();
+        }
+    }
+
     public void run() throws Net.SampleException, ConfigurationException
     {
         if (mode == Mode.TRAIN) {
-            if(myNet.train()){
-                System.out.println("Solved!   -- Saving weights...");
-            } else {
-                System.out.println("Error threshold not reached. -- Saving weights...");
-            }
-            config.writeTrainedNOM(myNet, outputFile);
+            train();
         } else if(mode == Mode.VALIDATE){
             if(myNet.validate()){
                 System.out.println("Validation succeeded.");

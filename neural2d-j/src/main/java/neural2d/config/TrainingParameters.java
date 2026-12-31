@@ -46,6 +46,14 @@ public class TrainingParameters extends XMLConfig
     private boolean repeatInputSamples;
     private boolean shuffleInputSamples;
     private int reportEveryNth;
+    // Training gives up after this many passes through the samples; 0 means never:
+    private int maxPasses;
+    // The part of the samples that is held back from training, to measure how well
+    // the net handles samples it has never seen, [0.0..1.0):
+    private double testFraction;
+    // Seeds all random choices, so that a run can be repeated. Null means that each
+    // run is different:
+    private Long seed;
 
     public TrainingParameters() throws ConfigurationException
     {
@@ -59,6 +67,9 @@ public class TrainingParameters extends XMLConfig
         repeatInputSamples = true;
         shuffleInputSamples = true;
         reportEveryNth = 100;
+        maxPasses = 0;
+        testFraction = 0.0;
+        seed = null;
     }
 
     public TrainingParameters(Node parent) throws ConfigurationException
@@ -125,6 +136,27 @@ public class TrainingParameters extends XMLConfig
                             throw new ConfigurationException("Training parameter " + name + " should be an integer.", e);
                         }
                         break;
+                    case "maxPasses":
+                        try {
+                            maxPasses = Integer.parseInt(getNodeContent(node));
+                        } catch (NumberFormatException e) {
+                            throw new ConfigurationException("Training parameter " + name + " should be an integer.", e);
+                        }
+                        break;
+                    case "testFraction":
+                        try {
+                            testFraction = Double.parseDouble(getNodeContent(node));
+                        } catch (NumberFormatException e) {
+                            throw new ConfigurationException("Training parameter " + name + " should be numeric.", e);
+                        }
+                        break;
+                    case "seed":
+                        try {
+                            seed = Long.parseLong(getNodeContent(node));
+                        } catch (NumberFormatException e) {
+                            throw new ConfigurationException("Training parameter " + name + " should be an integer.", e);
+                        }
+                        break;
                     case "averageErrorSmoothing":
                         try {
                             recentAverageSmoothingFactor = Integer.parseInt(getNodeContent(node));
@@ -138,9 +170,33 @@ public class TrainingParameters extends XMLConfig
         if(reportEveryNth < 1){
             throw new ConfigurationException("Training parameter reportEveryNth must be at least 1.");
         }
+        if(maxPasses < 0){
+            throw new ConfigurationException("Training parameter maxPasses may not be negative.");
+        }
+        if(!(testFraction >= 0.0 && testFraction < 1.0)){
+            throw new ConfigurationException("Training parameter testFraction must be at least 0 and less than 1.");
+        }
         if(recentAverageSmoothingFactor < 0){
             throw new ConfigurationException("Training parameter averageErrorSmoothing may not be negative.");
         }
+    }
+
+    public int getMaxPasses()
+    {
+        return maxPasses;
+    }
+
+    public double getTestFraction()
+    {
+        return testFraction;
+    }
+
+    /**
+     * @return the seed, or null if none was specified.
+     */
+    public Long getSeed()
+    {
+        return seed;
     }
 
     public int getReportEveryNth()
