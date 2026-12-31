@@ -23,7 +23,7 @@ public class LayerConfig
     private final List<String> fromLayerNames = new ArrayList<>();
     private int numColumns, numRows;
     private ColorChannel channel; // applies only to input layer
-    private int radiusX, radiusY;
+    private int rowRadius, columnRadius;
     private boolean rectangular; // if the radius defines a rectangle, not an ellipse.
     private TransferFunction tf;
     private Matrix convolveMatrix;
@@ -74,12 +74,15 @@ public class LayerConfig
     {
         layerName = null;
         fromLayerNames.clear();
+        fromLayerConfigs.clear();
         numColumns = numRows = 0;
         channel = null;
-        radiusX = 1000000000;
-        radiusY = 1000000000;
+        columnRadius = 1000000000;
+        rowRadius = 1000000000;
         tf = TANH;
         convolveMatrix = null;
+        rectangular = false;
+        isClassifier = false;
     }
 
     public boolean isColorChannelSpecified()
@@ -157,14 +160,14 @@ public class LayerConfig
         this.channel = channel;
     }
 
-    public int getRadiusX()
+    public int getColumnRadius()
     {
-        return radiusX;
+        return columnRadius;
     }
 
-    public int getRadiusY()
+    public int getRowRadius()
     {
-        return radiusY;
+        return rowRadius;
     }
 
     public boolean isRectangular()
@@ -172,10 +175,10 @@ public class LayerConfig
         return rectangular;
     }
 
-    public void setRadius(int radiusX, int radiusY)
+    public void setRadius(int rowRadius, int columnRadius)
     {
-        this.radiusX = radiusX;
-        this.radiusY = radiusY;
+        this.columnRadius = columnRadius;
+        this.rowRadius = rowRadius;
     }
 
     public TransferFunction getTransferFunction()

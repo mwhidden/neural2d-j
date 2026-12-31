@@ -23,10 +23,8 @@ public class SAXErrorHandler implements ErrorHandler
     @Override
     public void warning(SAXParseException exception) throws SAXException
     {
-        if (this.warning != null) {
-            this.warning += "\n";
-        }
-        this.warning += exception.getMessage();
+        this.warning = (this.warning == null ? "" : this.warning + "\n")
+                + exception.getMessage();
     }
 
     @Override

@@ -17,11 +17,13 @@ import neural2d.config.LayerConfig;
 public abstract class LayerImpl implements Layer
 {
 
+    // Smallest number of neurons that is worth handing to another thread
+    private static final int MIN_PARALLEL_SIZE = 128;
+
     private final LayerConfig params;
     private final String name;
     private final List<Neuron> neurons; // 2d array, flattened index = row * numCols + col
     private final int numNeurons;
-    private final ForkJoinPool pool = new ForkJoinPool();
     protected final Net net;
 
     public LayerImpl(Net net, LayerConfig params)
@@ -90,28 +92,28 @@ public abstract class LayerImpl implements Layer
      * Each neuron in this layer will be connected to one or more neurons in the
      * <i>previous</i> layer which lie in an ellipse or rectangle centered on a
      * neuron in the previous layer whose x,y location matches the neuron in
-     * this layer, with a width of twice <code>getRadiusX</code>
+     * this layer, with a width of twice <code>getColumnRadius</code>
      */
     @Override
-    public int getRadiusX()
+    public int getColumnRadius()
     {
-        return params.getRadiusX();
+        return params.getColumnRadius();
     }
 
     /**
      * Each neuron in this layer will be connected to one or more neurons in the
      * <i>previous</i> layer which lie in an ellipse or rectangle centered on a
      * neuron in the previous layer whose x,y location matches the neuron in
-     * this layer, with a height of twice <code>getRadiusY</code>
+     * this layer, with a height of twice <code>getRowRadius</code>
      */
     @Override
-    public int getRadiusY()
+    public int getRowRadius()
     {
-        return params.getRadiusY();
+        return params.getRowRadius();
     }
 
     /**
-     * If true, then <code>getRadiusX</code> and <code>getRadiusY</code> specify
+     * If true, then <code>getColumnRadius</code> and <code>getRowRadius</code> specify
      * the width and height of a rectangular region. If false, they specify the
      * width and height of an ellipse.
      *
@@ -187,8 +189,8 @@ public abstract class LayerImpl implements Layer
     // the location of the destination neuron is projected onto the neurons of the source
     // layer. A shape is defined by the radius parameters, and is considered to be either
     // rectangular or elliptical (depending on the value of projectRectangular below).
-    // A radius of 0,0 connects a single source neuron in the source layer to this
-    // destination neuron. E.g., a radius of 1,1, if projectRectangular is true, connects
+    // A radius of 0x0 (rows x columns) connects a single source neuron in the source layer to this
+    // destination neuron. E.g., a radius of 1x1, if projectRectangular is true, connects
     // nine neurons from the source layer in a 3x3 block to this destination neuron.
     //
     // Each Neuron object holds a container of Connection objects for all the source
@@ -209,8 +211,8 @@ public abstract class LayerImpl implements Layer
         assert (numCols > 0 && numRows > 0);
 
         // Calculate the normalized [0..1] coordinates of our neuron:
-        double normalizeCol = ((float) toCol / numCols) + (1.0 / (2 * numCols));
-        double normalizedRow = ((float) toRow / numRows) + (1.0 / (2 * numRows));
+        double normalizeCol = (toCol + 0.5) / numCols;
+        double normalizedRow = (toRow + 0.5) / numRows;
 
         // Calculate the coords of the nearest neuron in the "from" layer.
         // The calculated coords are relative to the "from" layer:
@@ -222,17 +224,21 @@ public abstract class LayerImpl implements Layer
         int minRow, maxRow;
 
         if (layerTo.isConvolutionLayer()) {
-            //ymin = lfromY - params.convolveMatrix.get(0).size() / 2;
-            //ymax = ymin + params.convolveMatrix.get(0).size() - 1;
-            //xmin = lfromX - params.convolveMatrix.size() / 2;
-            //xmax = xmin + params.convolveMatrix.size() - 1;
-            throw new UnsupportedOperationException("TODO");
+            Matrix convolve = layerTo.getConvolveMatrix();
+            minRow = lFromRow - convolve.getNumRows() / 2;
+            maxRow = minRow + convolve.getNumRows() - 1;
+            minCol = lFromCol - convolve.getNumColumns() / 2;
+            maxCol = minCol + convolve.getNumColumns() - 1;
         } else {
-            minCol = lFromCol - layerTo.getRadiusX();
-            maxCol = lFromCol + layerTo.getRadiusX();
-            minRow = lFromRow - layerTo.getRadiusY();
-            maxRow = lFromRow + layerTo.getRadiusY();
+            minCol = lFromCol - layerTo.getColumnRadius();
+            maxCol = lFromCol + layerTo.getColumnRadius();
+            minRow = lFromRow - layerTo.getRowRadius();
+            maxRow = lFromRow + layerTo.getRowRadius();
         }
+
+        // The convolution matrix is positioned relative to the unclipped window:
+        int convolveRow = minRow;
+        int convolveCol = minCol;
 
         // Clip to the layer boundaries:
         minCol = clip(minCol, 0, getNumColumns() - 1);
@@ -247,26 +253,24 @@ public abstract class LayerImpl implements Layer
         // but unnecessary. Duplicate connections can be formed when the same layer name appears
         // more than once in the topology config file with the same "from" layer if the projected
         // rectangular or elliptical areas on the source layer overlap.
-        double centerCol = (minCol + maxCol) / 2.0;
-        double centerRow = (minRow + maxRow) / 2.0;
         int maxNumSourceNeurons = ((maxCol - minCol) + 1) * ((maxRow - minRow) + 1);
 
         for (int y = minRow; y <= maxRow; ++y) {
             for (int x = minCol; x <= maxCol; ++x) {
-                if (!layerTo.isConvolutionLayer() && !layerTo.isRectangular() && elliptDist(centerCol - x, centerRow - y,
-                        layerTo.getRadiusX(), layerTo.getRadiusY()) >= 1.0) {
+                if (!layerTo.isConvolutionLayer() && !layerTo.isRectangular() && elliptDist(lFromCol - x, lFromRow - y,
+                        layerTo.getColumnRadius(), layerTo.getRowRadius()) >= 1.0) {
                     continue; // Skip this location, it's outside the ellipse
                 }
 
-                if (layerTo.isConvolutionLayer() && layerTo.getConvolveMatrix().get(x - minCol, y - minRow) == 0.0) {
+                if (layerTo.isConvolutionLayer() && layerTo.getConvolveMatrix().get(y - convolveRow, x - convolveCol) == 0.0) {
                     // Skip this connection because the convolve matrix weight is zero:
                     continue;
                 }
-                Neuron fromNeuron = getNeuron(x, y);
+                Neuron fromNeuron = getNeuron(y, x);
 
                 if (fromNeuron.isForwardConnectedTo(toNeuron)) {
                     Neural2D.LOG.finer("Skipping a dupe connection from " + fromNeuron + " to " + toNeuron);
-                    break; // Skip this connection, proceed to the next
+                    continue; // Skip this connection, proceed to the next
                 } else {
                     // Add a new Connection record to the main container of connections:
                     Connection conn = new Connection(fromNeuron, toNeuron);
@@ -277,7 +281,7 @@ public abstract class LayerImpl implements Layer
 
                     // Initialize the weight of the connection:
                     if (layerTo.isConvolutionLayer()) {
-                        conn.setWeight(layerTo.getConvolveMatrix().get(x - minCol, y - minRow));
+                        conn.setWeight(layerTo.getConvolveMatrix().get(y - convolveRow, x - convolveCol));
                     } else {
                         //connections.back().weight = (randomDouble() - 0.5) / maxNumSourceNeurons;
                         conn.setWeight(((randomDouble() * 2.0) - 1.0) / Math.sqrt(maxNumSourceNeurons));
@@ -362,7 +366,7 @@ public abstract class LayerImpl implements Layer
     {
 
         private static final int FORWARD = 0;
-        private static final int BACKWARD = 0;
+        private static final int BACKWARD = 1;
         private final int dir;
         int count = 0;
 
@@ -413,7 +417,9 @@ public abstract class LayerImpl implements Layer
     public <T> T executeCommand(Command<Neuron, T> action)
     {
         LayerTask<T> lAction = new LayerTask<>(action);
-        JoinableResult<T> result = pool.invoke(lAction);
+        // Small layers aren't worth the cost of switching threads.
+        JoinableResult<T> result = action.canParallelize() && numNeurons >= MIN_PARALLEL_SIZE
+                ? ForkJoinPool.commonPool().invoke(lAction) : lAction.compute();
         if(result != null){
             return result.getResult();
         } else {
@@ -427,7 +433,6 @@ public abstract class LayerImpl implements Layer
         private static final long serialVersionUID = 0L;
         private final int startCol, startRow;
         private final int numCols, numRows;
-        private final int numSplits;
         private final Command<Neuron, T> action;
 
         public LayerTask(Command<Neuron, T> action)
@@ -437,16 +442,10 @@ public abstract class LayerImpl implements Layer
 
         protected LayerTask(Command<Neuron, T> action, int startX, int startY, int lenX, int lenY)
         {
-            this(action, startX, startY, lenX, lenY, 0);
-        }
-
-        protected LayerTask(Command<Neuron, T> action, int startX, int startY, int lenX, int lenY, int numSplits)
-        {
             this.startCol = startX;
             this.startRow = startY;
             this.numCols = lenX;
             this.numRows = lenY;
-            this.numSplits = numSplits;
             this.action = action;
         }
 
@@ -455,7 +454,7 @@ public abstract class LayerImpl implements Layer
         {
             // TODO: Find a smarter way to choose when to
             // fork.
-            if (!action.canParallelize() || numCols * numRows < 128 /* && numSplits < numProcessors */) {
+            if (!action.canParallelize() || numCols * numRows < MIN_PARALLEL_SIZE) {
                 JoinableResult<T> result = null;
                 for(int col=startCol; col < startCol+numCols; col++){
                     for(int row=startRow; row < startRow+numRows; row++){
@@ -476,13 +475,13 @@ public abstract class LayerImpl implements Layer
                 // ask the Layer to do the split?
                 if (numRows > 1) {
                     int rowSplit = numRows / 2;
-                    left = new LayerTask(action, startCol, startRow, numCols, rowSplit, numSplits + 1);
-                    right = new LayerTask(action, startCol, startRow + rowSplit, numCols, numRows - rowSplit, numSplits + 1);
+                    left = new LayerTask<>(action, startCol, startRow, numCols, rowSplit);
+                    right = new LayerTask<>(action, startCol, startRow + rowSplit, numCols, numRows - rowSplit);
                 } else {
                     // Split columns in this row, then
                     int colSplit = numCols / 2;
-                    left = new LayerTask(action, startCol, startRow, colSplit, numRows, numSplits + 1);
-                    right = new LayerTask(action, startCol + colSplit, startRow, numCols - colSplit, numRows, numSplits + 1);
+                    left = new LayerTask<>(action, startCol, startRow, colSplit, numRows);
+                    right = new LayerTask<>(action, startCol + colSplit, startRow, numCols - colSplit, numRows);
                 }
                 left.fork();
                 JoinableResult<T> result = right.compute();

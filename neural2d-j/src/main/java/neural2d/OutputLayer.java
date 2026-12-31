@@ -28,7 +28,7 @@ public class OutputLayer extends LayerImpl
     @Override
     public boolean acceptsBias()
     {
-        return true;
+        return !isConvolutionLayer();
     }
 
     @Override

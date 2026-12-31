@@ -16,17 +16,21 @@ public class MatrixConfig
     {
         MatrixConfig cfg = new MatrixConfig(rows, cols);
 
-        String[] elements = data.split("\\s");
+        String[] elements = data.trim().split("\\s+");
         if (elements.length != rows * cols) {
-            throw new ConfigurationException(rows + " x " + cols
-                    + " matrix requires " + (rows * cols)
-                    + " data elements, but only " + elements.length
-                    + " were provided");
+            throw new ConfigurationException(rows + " x " + cols +
+                    " matrix requires " + (rows * cols) +
+                    " data elements, but " + elements.length +
+                    " were provided");
         }
         int idx = 0;
         for (int i = 0; i < rows; i++) {
             for (int j = 0; j < cols; j++) {
-                cfg.data[i][j] = Double.parseDouble(elements[idx++]);
+                try {
+                    cfg.data[i][j] = Double.parseDouble(elements[idx++]);
+                } catch (NumberFormatException e){
+                    throw new ConfigurationException("Matrix elements must be numeric.", e);
+                }
             }
         }
 

@@ -48,17 +48,26 @@ public class TopologyConfig extends XMLConfig
             throw new ConfigurationException("Input layer may not have a 'from' property.");
         }
 
+        // All layers must have a layer name and a size
+        for (LayerConfig layer : layers) {
+            if (layer.getLayerName() == null) {
+                throw new ConfigurationException("All layers must have a name.");
+            }
+            if (layer.getNumRows() <= 0 || layer.getNumColumns() <= 0) {
+                throw new ConfigurationException("'" + layer.getLayerName() + "' layer must have a size greater than 0.");
+            }
+            if (layer.getRowRadius() < 0 || layer.getColumnRadius() < 0) {
+                throw new ConfigurationException("'" + layer.getLayerName() + "' layer may not have a negative radius.");
+            }
+        }
+
+        LayerConfig output = layers.get(layers.size() - 1);
         for (int i = 0; i < layers.size(); i++) {
             LayerConfig layer = layers.get(i);
 
             // No layer except the input layer can have a color channel.
             if (i > 0 && layer.isColorChannelSpecified()) {
                 throw new ConfigurationException("Only the input layer may specify a color channel.");
-            }
-
-            // All layers must have a layer name
-            if (layer.getLayerName() == null) {
-                throw new ConfigurationException("All layers must have a name.");
             }
 
             // All layers except input layer must have a valid 'from' layer
@@ -68,13 +77,23 @@ public class TopologyConfig extends XMLConfig
                     int idx = findLayer(layers, fromLayer);
                     if (idx < 0) {
                         throw new ConfigurationException("'" + layer.getLayerName() + "' layer must specify a valid 'from' layer. 'from' layer was '" + fromLayer + "'");
-                    } else {
-                        layer.addFromLayerConfig(layers.get(idx));
+                    }
+                    LayerConfig from = layers.get(idx);
+                    if (from == output) {
+                        throw new ConfigurationException("'" + layer.getLayerName() + "' layer may not have the output layer as its 'from' layer.");
+                    }
+                    // Connecting to the same layer twice makes no difference
+                    if (!layer.getFromLayerConfigs().contains(from)) {
+                        layer.addFromLayerConfig(from);
                     }
                 }
             }
         }
         sortLayers(layers);
+        // Layers that lead nowhere may have been sorted behind the output layer.
+        // Nothing depends on the output layer, so it can always go last.
+        layers.remove(output);
+        layers.add(output);
     }
 
     private static class Edge
@@ -262,7 +281,7 @@ public class TopologyConfig extends XMLConfig
                     break;
                 case "layers":
                     parseNode(node, foundInput, foundOutput);
-                    break;
+                    continue;
                 case "layer":
                     if (!foundInput || foundOutput) {
                         throw new ConfigurationException("<layers> must appear between the <input> and <output> nodes.");
@@ -284,7 +303,7 @@ public class TopologyConfig extends XMLConfig
                     layers.add(0, layerConfig);
                     // Default color channel for input layer is BW
                     // if not specified.
-                    if (layerConfig.isColorChannelSpecified()) {
+                    if (!layerConfig.isColorChannelSpecified()) {
                         layerConfig.setChannel(ColorChannel.BW);
                     }
                     break;
@@ -317,7 +336,7 @@ public class TopologyConfig extends XMLConfig
     static int findLayer(List<LayerConfig> list, String name)
     {
         for (int i = 0; i < list.size(); i++) {
-            if (list.get(i).getLayerName().equals(name)) {
+            if (name != null && name.equals(list.get(i).getLayerName())) {
                 return i;
             }
         }
@@ -368,7 +387,7 @@ public class TopologyConfig extends XMLConfig
                     try {
                         twoNums = extractTwoNums(content);
                     } catch (NumberFormatException e) {
-                        throw new ConfigurationException("Bad XxY format in config file. " + content);
+                        throw new ConfigurationException("Bad ROWSxCOLUMNS format in config file. " + content);
                     }
                     layerConfig.setSize(twoNums[0], twoNums[1]);
                     break;
@@ -385,7 +404,7 @@ public class TopologyConfig extends XMLConfig
                     try {
                         twoNums = extractTwoNums(content);
                     } catch (NumberFormatException e) {
-                        throw new ConfigurationException("Bad XxY format in config file. " + content);
+                        throw new ConfigurationException("Bad ROWSxCOLUMNS format in config file. " + content);
                     }
                     layerConfig.setRadius(twoNums[0], twoNums[1]);
                     content = getAttribute(childNode, "rectangular");
@@ -396,7 +415,7 @@ public class TopologyConfig extends XMLConfig
                 case "channel":
                     content = getNodeContent(childNode);
                     try {
-                        layerConfig.setChannel(ColorChannel.valueOf(childNode.getNodeValue()));
+                        layerConfig.setChannel(ColorChannel.valueOf(content));
                     } catch (IllegalArgumentException e) {
                         throw new ConfigurationException("Bad color channel '" + content + "' in config file.");
                     }
@@ -426,7 +445,7 @@ public class TopologyConfig extends XMLConfig
                     break;
                 default:
                     // Ignore unknown tags
-                    LOG.warning("Unknown tag " + node.getNodeName()
+                    LOG.warning("Unknown tag " + childNode.getNodeName()
                             + " ignored in config file.");
             }
         }
@@ -454,8 +473,8 @@ public class TopologyConfig extends XMLConfig
         }
 
         Matrix matrix = new Matrix(rows, cols);
-        String data = childNode.getNodeValue();
-        if (data == null) {
+        String data = getNodeContent(childNode);
+        if (data.isEmpty()) {
             throw new ConfigurationException("Convolution matrix is missing matrix elements.");
         }
         matrix.load(MatrixConfig.parse(data, rows, cols));

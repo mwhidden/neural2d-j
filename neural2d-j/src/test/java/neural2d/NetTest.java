@@ -212,6 +212,9 @@ public class NetTest
     @After
     public void tearDown()
     {
+        // Don't flood the log of the other tests
+        Neural2D.LOG.setLevel(null);
+        Neural2D.LOG.getParent().getHandlers()[0].setLevel(Level.INFO);
     }
 
     /**

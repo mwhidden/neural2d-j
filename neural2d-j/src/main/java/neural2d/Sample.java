@@ -42,7 +42,10 @@ public class Sample
 
         byte[][][] data;
         int rows, cols;
-
+        /**
+         * @param bytes three bytes (red, green, blue) per pixel, in rows from
+         * top to bottom.
+         */
         public ImageData(byte[] bytes, int rows, int cols)
         {
             int idx = 0;
@@ -74,17 +77,17 @@ public class Sample
 
         public double getRed(int row, int col)
         {
-            return data[row][col][2];
+            return data[row][col][0] & 0xff; // bytes are signed; pixels aren't
         }
 
         public double getGreen(int row, int col)
         {
-            return data[row][col][1];
+            return data[row][col][1] & 0xff;
         }
 
         public double getBlue(int row, int col)
         {
-            return data[row][col][0];
+            return data[row][col][2] & 0xff;
         }
 
         public double getBW(int row, int col)
@@ -98,9 +101,8 @@ public class Sample
     }
 
     /**
-     * Get the pixel data, converted to Doubles and flattened to a 1D list.
-     *
-     * @return the value of data
+     * @return the input values, or null if this is an image that has not been
+     * converted by getData(ColorChannel) yet.
      */
     public Matrix getData()
     {
@@ -112,8 +114,8 @@ public class Sample
         data = new Matrix(imageData.getNumRows(),
                 imageData.getNumColumns());
 
-        // BMP pixels are arranged in memory in the order (B, G, R). We'll convert
-        // the pixel to a double using one of the conversions below:
+        // Convert the pixel to a double using one of the conversions below:
+
         double val = 0.0;
 
         for (int row = 0; row < imageData.getNumRows(); row++) {
@@ -121,7 +123,7 @@ public class Sample
                 if (colorChannel == ColorChannel.R) {
                     val = imageData.getRed(row, col); // Red
                 } else if (colorChannel == ColorChannel.G) {
-                    val = imageData.getGreen(row, col); // Red
+                    val = imageData.getGreen(row,col); // Green
                 } else if (colorChannel == ColorChannel.B) {
                     val = imageData.getBlue(row, col); // Blue
                 } else if (colorChannel == ColorChannel.BW) {
@@ -144,7 +146,10 @@ public class Sample
 
     public void clearCache()
     {
-        data.clear();
+        // Only image data can be recreated from its source.
+        if(imageData != null){
+            data = null;
+        }
     }
 
     /**

@@ -18,7 +18,7 @@ public class HiddenLayer extends LayerImpl
     @Override
     public boolean acceptsBias()
     {
-        return true;
+        return !isConvolutionLayer();
     }
 
     public static Layer createLayer(Net net, LayerConfig params)
