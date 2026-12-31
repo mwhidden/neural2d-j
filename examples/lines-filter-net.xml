@@ -1,0 +1,61 @@
+<net>
+  <topology>
+    <input>
+      <name>input</name>
+      <size>8x8</size>
+    </input>
+    <layers>
+      <!-- Fixed filters: these react to vertical and to horizontal lines -->
+      <layer>
+        <name>vertical</name>
+        <size>8x8</size>
+        <from>input</from>
+        <convolve rows="3" cols="3">
+          -0.3 0.6 -0.3
+          -0.3 0.6 -0.3
+          -0.3 0.6 -0.3
+        </convolve>
+      </layer>
+      <layer>
+        <name>horizontal</name>
+        <size>8x8</size>
+        <from>input</from>
+        <convolve rows="3" cols="3">
+          -0.3 -0.3 -0.3
+           0.6  0.6  0.6
+          -0.3 -0.3 -0.3
+        </convolve>
+      </layer>
+      <!-- Each neuron decides whether there is a line at one place -->
+      <layer>
+        <name>isVertical</name>
+        <size>8x8</size>
+        <from>vertical</from>
+        <radius>0x0</radius>
+        <tf>tanh</tf>
+      </layer>
+      <layer>
+        <name>isHorizontal</name>
+        <size>8x8</size>
+        <from>horizontal</from>
+        <radius>0x0</radius>
+        <tf>tanh</tf>
+      </layer>
+    </layers>
+    <output classifier="true">
+      <name>output</name>
+      <size>1x2</size>
+      <from>isVertical</from>
+      <from>isHorizontal</from>
+      <tf>tanh</tf>
+    </output>
+  </topology>
+  <trainingParams>
+    <eta>0.01</eta>
+    <alpha>0.5</alpha>
+    <errorThreshold>0</errorThreshold>
+    <reportEveryNth>10000</reportEveryNth>
+    <maxPasses>150</maxPasses>
+    <testFraction>0.667</testFraction>
+  </trainingParams>
+</net>

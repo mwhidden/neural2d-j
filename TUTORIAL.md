@@ -204,7 +204,7 @@ The training error is always close to 0, so it says nothing about how good the n
 
 (With `errorThreshold` 0 and `testFraction` 0.25.) There's no clear winner: these digits are so simple that the output layer can do most of the work. The patches need far fewer connections than the whole image, which matters more for large images.
 
-Try to make the problem harder until it does make a difference. For example, shift some of the digits by a pixel.
+In exercise 11 you'll make the problem harder, so that the design does make a difference.
 </details>
 
 **Exercise 9: Keeping weights small.** Use a `testFraction` of 0.8, and add `<lambda>1</lambda>`. This pulls all weights toward 0, which is meant to prevent overfitting. Try 10 and 100 as well. Does it help?
@@ -216,11 +216,144 @@ Not here. The training error rises, as you'd expect, but the test error doesn't 
 Not every technique helps with every problem. That's why you measure on held-back samples.
 </details>
 
-## Part 4: Projects
+## Part 4: Designing a net
 
-**Exercise 10: Teach it a letter.** Draw the letter A in 7 rows of 5 pixels, and add it to `play/digits-samples.txt`. You'll need an 11th output, so add a target to *all* samples, and change the output size in `play/digits-net.xml`. Then remove some pixels from a digit, and use `run` to see what the net makes of it.
+So far you mostly changed how a net *learns*. Now you'll change the net itself. There's no formula for the best design, but there are trade-offs you can learn to recognize:
 
-**Exercise 11: A filter made by hand.** Add a layer to a digits net that detects vertical lines, between the input and the hidden layer:
+| Choice | What you gain | What it costs |
+|---|---|---|
+| **More neurons in a layer** | The net can draw more complicated boundaries, and it's less likely to get stuck. | More weights to train, so it's slower. Beyond some point the results no longer improve. |
+| **More layers** | Later layers combine what earlier layers found: lines into shapes, shapes into digits. This often takes fewer weights than one large layer. | The gradient passes through every layer on its way back. In a very deep net little of it is left, and the first layers hardly learn. |
+| **A `<radius>`**, so neurons only see a patch | Far fewer weights on large images. | A neuron can't see how distant parts relate. Another layer has to combine them. |
+| **A `<convolve>` filter** | You build in what you already know, so the net needs fewer examples. | It only helps if you chose the right filter, because training can't change it. |
+
+Two numbers help you judge a design:
+
+* **The number of weights.** The program prints the number of connections when it starts. The time for a pass grows with it. More weights than samples isn't always a problem, but it makes it easier to memorize the samples.
+* **The gap between training and test results.** If both are bad, the net is too simple, or it's stuck. If only the test result is bad, it's memorizing: use a simpler net, more samples, or build in more knowledge.
+
+A good way to work: start with one small hidden layer. Make it wider until the results stop improving, then try a second layer. Change one thing at a time, and use several seeds, because luck can make more difference than your change.
+
+In these exercises `errorThreshold` is 0, so each net trains for a fixed number of passes. The message that the threshold wasn't reached is normal. Look at the `Best pass` line. Add `-s 1`, `-s 2` and so on to try other seeds.
+
+**Exercise 10: How wide? See what neurons do.** `play/circle-samples.txt` has 200 points, and tells whether each is inside a circle. The net in `play/circle-net.xml` has 2 hidden neurons. Train it, and watch if you have a screen:
+
+    n2d train play/circle-net.xml play/circle-samples.txt play/circle-trained.xml --plot --force
+
+Then change the `<size>` of the hidden layer to `1x3`, `1x4`, `1x8` and `1x50`. How many neurons does it take, and why that many? What does the raised area look like?
+
+<details><summary>Answer</summary>
+
+Averages of 10 seeds:
+
+| Hidden neurons | Connections | Test error |
+|---|---|---|
+| 1 | 5 | 0.41 |
+| 2 | 9 | 0.27 |
+| 3 | 13 | 0.07 |
+| 4 | 17 | 0.09 |
+| 8 | 33 | 0.08 |
+| 50 | 201 | 0.07 |
+
+This is what nets with 2, 3 and 50 neurons answered with seed 1. A `#` means inside:
+
+    ...............................  ...............................  ...............................
+    ...............................  ...............................  ...............................
+    ...........................####  ..........############.........  .........#############.........
+    ...............################  .......#################.......  ........#################......
+    ...############################  ......##################.......  .......###################.....
+    ###############################  ......##################.......  .......###################.....
+    ###############################  .......################........  .......#################.......
+    ###............................  ...........##########..........  .........############..........
+    ...............................  ...............................  ...............................
+    ...............................  ...............................  ...............................
+
+Each hidden neuron draws one straight edge. Two edges make a strip that's open at one end. Three can enclose an area, like a triangle. Because `tanh` bends gradually, the corners come out round, so that's already close to a circle. More neurons can make it a little rounder, but the differences between 3 and 50 are smaller than those between seeds. The net with 50 took about 8 times as long to train.
+
+So the number of neurons depends on the shape of the problem, not on the number of samples.
+</details>
+
+**Exercise 11: Wide or deep?** `play/shifted-digits-samples.txt` has 600 digits, but now each is shifted by up to a pixel, so a pixel by itself says little. Train the net in `play/shifted-digits-net.xml`, which has one hidden layer of 40 neurons:
+
+    n2d train play/shifted-digits-net.xml play/shifted-digits-samples.txt play/shifted-trained.xml --force
+
+Try smaller and larger layers. Then use several layers: copy the `<layer>`, give each a different name, and let each name the one before it in `<from>`. The `<from>` of the output must name the last one. Can you beat the layer of 40 with fewer weights?
+
+<details><summary>Answer</summary>
+
+| Hidden layers | Connections | Test accuracy | Time |
+|---|---|---|---|
+| none | 360 | 55% | 0.7 s |
+| 10 | 470 | 59% | 1.1 s |
+| 20 | 930 | 64% | 1.8 s |
+| 40 | 1850 | 67% | 2.8 s |
+| 140 | 6450 | 62% | 11 s |
+| 20, 20 | 1350 | 70% | 2.6 s |
+| 40, 40 | 3490 | 67% | 5.6 s |
+| 20, 20, 20, 20 | 2190 | 71% | 3.7 s |
+| 8 layers of 20 | 3870 | 61% | 5.8 s |
+| 16 layers of 20 | 7230 | 11% | 8.6 s |
+| 14x10 with 3x3 patches | 2538 | 61% | 8.8 s |
+
+These are averages of 20 seeds (6 for the layers of 14x10 and 140, 10 for 16 layers). The averages of 20 seeds can be off by about 1%, and the others by about 2%. The times are for comparison only.
+
+* **Without a hidden layer** the net does worst. For exercise 8 it was nearly enough, but shifting makes the problem much harder.
+* **Wider** helps up to about 40 neurons. The layer of 140 takes much longer and isn't better.
+* **Deeper** helps more. Two layers of 20 do better than one of 40, with fewer weights and in less time.
+* **Too deep** goes wrong. Eight layers do worse than two, and 16 learn nothing at all: 11% is no better than guessing. Too little of the gradient reaches the first layers.
+* **Patches** don't help here. They were meant for images that are much larger than a patch.
+
+The best result is still only about 70%. Apart from the 16 layers, all nets do much better on the samples they trained with (73 to 91%), so more samples would help. They're not perfect there either: once a neuron is far out on the flat ends of `tanh`, it hardly learns from its mistakes. Some digits also lost a row or column when they were shifted.
+
+These are averages. For a single seed, the layer of 40 got anything from 61 to 73%, and two layers of 20 got 59 to 78%. If you try only one seed, you may well draw the wrong conclusion.
+</details>
+
+**Exercise 12: Build in what you know.** `play/lines-samples.txt` has 300 pictures of 8x8 pixels with a short line somewhere. Is it vertical or horizontal? `play/lines-net.xml` has a hidden layer of 20 neurons that see the whole picture. It trains with only 100 of the pictures, because `testFraction` is 0.667:
+
+    n2d train play/lines-net.xml play/lines-samples.txt play/lines-trained.xml --force
+
+You know something that the net doesn't: a line looks the same everywhere. `play/lines-filter-net.xml` uses that. Two `<convolve>` layers apply a filter to every place in the picture. This one gives a high value where there's a vertical line, and about 0 in an empty or evenly filled area:
+
+    -0.3 0.6 -0.3
+    -0.3 0.6 -0.3
+    -0.3 0.6 -0.3
+
+Each filter is followed by a layer in which every neuron looks at just one filter output, and decides whether that's enough to call it a line. The output layer has two `<from>` elements, so it sees both. Look at it with `--model`, and train it:
+
+    n2d train play/lines-filter-net.xml play/lines-samples.txt play/lines-trained.xml --force
+
+Then find out:
+
+1. What if you train with more pictures? Try a `testFraction` of 0.5 and 0.25.
+2. What if you remove `isVertical` and `isHorizontal`, and connect the output directly to `vertical` and `horizontal`?
+
+<details><summary>Answer</summary>
+
+Test accuracy, averages of 10 seeds. Guessing gives 50%.
+
+| Trained with | 100 | 150 | 225 |
+|---|---|---|---|
+| 20 neurons that see everything | 56% | 73% | 77% |
+| 8x8 neurons with 3x3 patches | 58% | 75% | 85% |
+| filters, directly to the output | 59% | 60% | 59% |
+| filters, then a `tanh` layer | 85% | 93% | 95% |
+
+The first two nets must learn what a line looks like *at each place separately*. With 100 pictures they've seen too few lines in most places. The filters know it everywhere from the start. The filter net has more connections, 1482 instead of 1342, but 968 of them belong to the filters. Only 514 weights are left to train.
+
+Without the `tanh` layers the filters are useless, even with more pictures. A filter only multiplies and adds, and so does the output neuron before its own `tanh`. As in exercise 6, sums of sums are only sums. The net needs the bend to decide *per place* whether there's a line.
+
+The filter doesn't make the net smarter, it replaces examples. With 1000 pictures in a separate test, the plain net got 96% and the filter net 98%.
+</details>
+
+### What about real image recognizers?
+
+They're *convolutional* nets, and they combine all of these ideas. They have many layers of filters, each with a bend after it. The difference is that they *learn* the filters: one set of weights is shared by every place in the image. This program can't do that. Its `<convolve>` filters are fixed, and neurons with a `<radius>` each learn their own weights. That's fine for seeing why filters work, but for photos you'd need another program.
+
+## Part 5: Projects
+
+**Exercise 13: Teach it a letter.** Draw the letter A in 7 rows of 5 pixels, and add it to `play/digits-samples.txt`. You'll need an 11th output, so add a target to *all* samples, and change the output size in `play/digits-net.xml`. Then remove some pixels from a digit, and use `run` to see what the net makes of it.
+
+**Exercise 14: Another filter.** Add a layer to a digits net that detects vertical lines, between the input and the hidden layer:
 
     <layer>
       <name>edges</name>
@@ -235,7 +368,7 @@ Not every technique helps with every problem. That's why you measure on held-bac
 
 Change the hidden layer's `<from>` to `edges`. Each neuron in `edges` applies the same nine weights to its own 3x3 patch, and training doesn't change them. Use `--model` to check that the layers are connected as you intended. Which digits would be hard to tell apart with only this filter? Check your guess.
 
-**Exercise 12: Your own problem.** Pick something with a few numbers as input and an answer you can check, such as whether a point lies inside a circle. Scale the inputs to about -1 to 1. Make a few hundred samples, one per line (a spreadsheet can write them if you save the bar as a column of its own), hold back a quarter, and find the smallest net that does well.
+**Exercise 15: Your own problem.** Pick something with a few numbers as input and an answer you can check, such as whether a point lies inside a ring (a circle with a hole). Scale the inputs to about -1 to 1. Make a few hundred samples, one per line (a spreadsheet can write them if you save the bar as a column of its own), hold back a quarter, and find the smallest net that does well.
 
 ## Words to know
 
@@ -249,4 +382,6 @@ Change the hidden layer's `<from>` to `edges`. Each neuron in `edges` applies th
 | Momentum | Part of the previous step that is added | `alpha` |
 | Pass, or epoch | One trip through all training samples | `maxPasses` |
 | Overfitting | Learning the examples, noise included, instead of the pattern | `testFraction` shows it |
+| Radius | Size of the patch that a neuron sees | `<radius>` |
+| Filter, or convolution | The same weights applied at every place | `<convolve>` |
 | Regularization | Discouraging large weights | `lambda` |
