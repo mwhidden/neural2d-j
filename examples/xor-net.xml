@@ -25,5 +25,6 @@
     <dynamicEta>true</dynamicEta>
     <errorThreshold>0.001</errorThreshold>
     <reportEveryNth>1000</reportEveryNth>
+    <maxPasses>10000</maxPasses>
   </trainingParams>
 </net>

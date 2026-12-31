@@ -53,7 +53,7 @@ public class NetConfig extends XMLConfig
                 + "<!ATTLIST connectionWeight toColumn CDATA #REQUIRED>"
                 + "<!ATTLIST connectionWeight toLayer CDATA #REQUIRED>";
     private final static String trainingDTD =
-            "<!ELEMENT trainingParams ((eta|alpha|lambda|lamba|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing)*)>\n"
+            "<!ELEMENT trainingParams ((eta|alpha|lambda|lamba|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing|maxPasses|testFraction|seed)*)>\n"
                 + "<!ELEMENT eta (#PCDATA)>\n"
                 + "<!ELEMENT alpha (#PCDATA)>\n"
                 + "<!ELEMENT lambda (#PCDATA)>\n"
@@ -63,7 +63,10 @@ public class NetConfig extends XMLConfig
                 + "<!ELEMENT repeatSamples (#PCDATA)>\n"
                 + "<!ELEMENT shuffleSamples (#PCDATA)>\n"
                 + "<!ELEMENT reportEveryNth (#PCDATA)>\n"
-                + "<!ELEMENT averageErrorSmoothing (#PCDATA)>\n";
+                + "<!ELEMENT averageErrorSmoothing (#PCDATA)>\n"
+                + "<!ELEMENT maxPasses (#PCDATA)>\n"
+                + "<!ELEMENT testFraction (#PCDATA)>\n"
+                + "<!ELEMENT seed (#PCDATA)>\n";
 
     public static NetConfig parseConfig(String configFilename) throws ConfigurationException
     {

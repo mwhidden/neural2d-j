@@ -47,7 +47,12 @@ public class Net implements NetElement
     private int totalNumberConnections; // Including the bias connections
     private int totalNumberBiasConnections;
     private int totalNumberNeurons;     // Not including the bias neuron
-    private final Random rand = new Random();
+    private final long seed;
+    private final Random rand; // The source of all random choices
+    private PassResult bestPass;
+    private double bestScore;
+    private double[] bestWeights;
+    private volatile boolean stopRequested = false;
     Map<Neuron,Set<Neuron>> sourceNeurons = new HashMap<>();
 
     public Net(NetConfig config) throws ConfigurationException
@@ -62,6 +67,9 @@ public class Net implements NetElement
         totalNumberNeurons = 0;
         sampleSet = new SampleSet();
         trainingParams = config.getTrainingParameters();
+        seed = trainingParams.getSeed() != null
+                ? trainingParams.getSeed() : new Random().nextLong();
+        rand = new Random(seed);
 
         // Initialize the dummy bias neuron to provide a weighted bias input for all other neurons.
         // This is a single special neuron that has no inputs of its own, and feeds a constant
@@ -517,10 +525,21 @@ public class Net implements NetElement
     // The error of the net's current outputs, including the regularization term.
     private double getError(Sample sample) throws SampleException
     {
-        double lambda = trainingParams.getLambda();
+        return getSampleError(sample) + getRegularizationError();
+    }
+
+    private double getSampleError(Sample sample) throws SampleException
+    {
         Layer outputLayer = layers.get(layers.size()-1);
         checkSize("output", sample.getTargetVals(), outputLayer);
-        double result = getHalfMeanSquare(outputLayer, sample);
+        return getHalfMeanSquare(outputLayer, sample);
+    }
+
+    // The error term for the size of the weights. It doesn't depend on the sample.
+    private double getRegularizationError()
+    {
+        double lambda = trainingParams.getLambda();
+        double result = 0.0;
 
         // Regularization calculations -- if this experiment works, calculate the sum of weights
         // on the fly during backprop to see if that is better performance.
@@ -531,7 +550,7 @@ public class Net implements NetElement
         if (lambda != 0.0) {
             Layer.AccumulateForwardWeights weightAction = new Layer.AccumulateForwardWeights();
             double sqWeight = executeCommand(weightAction);
-            result += (sqWeight * lambda) / (2.0 * getNumWeights());
+            result = (sqWeight * lambda) / (2.0 * getNumWeights());
         }
         return result;
     }
@@ -549,60 +568,198 @@ public class Net implements NetElement
     }
 
     /**
-     * Train the net until its average error over all the samples is below the
-     * error threshold.
-     * @return true if the error threshold was reached, or false if training
-     * stopped after one pass because repeatSamples is off.
+     * Train the net until its average error over all the training samples is
+     * below the error threshold, or until one of the other reasons to stop in
+     * TrainingResult. If the net is solved, it keeps the weights that solved it.
+     * Otherwise it gets the weights from the end of its best pass, see
+     * getBestPass().
+     * @param listener is told about each pass; may be null.
+     * @return the reason why training ended.
      * @throws neural2d.Net.SampleException
      */
-    public boolean train() throws SampleException
+    public TrainingResult train(PassResult.Listener listener) throws SampleException
     {
         reportEveryNth = trainingParams.getReportEveryNth();
-        int numSamples = sampleSet.getSamples().size();
-        if (numSamples == 0) {
+        if (sampleSet.getSamples().isEmpty()) {
             throw new SampleException("There are no samples to train with.");
         }
-        do{
+        bestPass = null;
+        bestWeights = null;
+        sampleSet.holdBack(trainingParams.getTestFraction(), rand);
+
+        TrainingResult result = trainPasses(listener);
+        if (result != TrainingResult.SOLVED && bestWeights != null) {
+            restoreBestWeights();
+        }
+        return result;
+    }
+
+    public TrainingResult train() throws SampleException
+    {
+        return train(null);
+    }
+
+    private TrainingResult trainPasses(PassResult.Listener listener) throws SampleException
+    {
+        List<Sample> samples = sampleSet.getSamples();
+        int maxPasses = trainingParams.repeatInputSamples() ? trainingParams.getMaxPasses() : 1;
+
+        for (int pass = 1; maxPasses == 0 || pass <= maxPasses; pass++) {
             if (trainingParams.shuffleInputSamples()) {
-                sampleSet.shuffle();
+                sampleSet.shuffle(rand);
             }
             double passError = 0.0;
-            for (Sample sample : sampleSet.getSamples()) {
+            for (Sample sample : samples) {
+                if (stopRequested) {
+                    return TrainingResult.STOPPED;
+                }
                 feedForward(sample);
                 passError += error;
                 backProp(sample);
                 reportResults(sample);
             }
-            passError /= numSamples;
+            passError /= samples.size();
 
-            if (Double.isNaN(passError) || Double.isInfinite(passError)) {
-                throw new IllegalStateException("Training diverged. Try a smaller eta or alpha.");
+            // Measure again with the weights as they are now. passError was
+            // measured while they were still changing.
+            Evaluation train = evaluate(samples);
+            Evaluation test = evaluate(sampleSet.getTestSamples());
+            double trainError = train.error + getRegularizationError();
+
+            if (Double.isNaN(passError + trainError) || Double.isInfinite(passError + trainError)) {
+                return TrainingResult.DIVERGED;
             }
 
-            // The running average is cheap, but it includes errors from before the
-            // latest weight changes. Confirm it with the weights as they are now.
+            // How the net does on samples it hasn't seen matters most, if we know it.
+            double score = sampleSet.getTestSamples().isEmpty() ? trainError : test.error;
+            boolean best = bestPass == null || score < bestScore;
+            PassResult passResult = new PassResult(pass, train.error, train.accuracy,
+                    test.error, test.accuracy, eta, best);
+            if (best) {
+                bestPass = passResult;
+                bestScore = score;
+                saveBestWeights();
+            }
+            if (listener != null) {
+                listener.passFinished(passResult);
+            }
+
             if (recentAverageError < trainingParams.getErrorThreshold()
-                    && averageError() < trainingParams.getErrorThreshold()) {
-                return true;
+                    && trainError < trainingParams.getErrorThreshold()) {
+                return TrainingResult.SOLVED;
             }
 
             // Adjust eta if dynamic eta adjustment is enabled:
             if (trainingParams.isDynamicEta()) {
                 eta = adjustedEta(passError);
             }
-        } while(trainingParams.repeatInputSamples());
-        return false;
+        }
+        return TrainingResult.PASS_LIMIT;
+    }
+
+    /**
+     * Make train() return as soon as it has finished with the current sample.
+     * May be called from any thread.
+     */
+    public void stopTraining()
+    {
+        stopRequested = true;
+    }
+
+    /**
+     * @return the pass with the lowest error so far, or null if no pass was
+     * finished. This is the test error if samples are held back, and otherwise
+     * the training error.
+     */
+    public PassResult getBestPass()
+    {
+        return bestPass;
+    }
+
+    /**
+     * @return the seed of all random choices. Use it as the seed training
+     * parameter to repeat this run.
+     */
+    public long getSeed()
+    {
+        return seed;
+    }
+
+    private void saveBestWeights()
+    {
+        if (bestWeights == null) {
+            bestWeights = new double[totalNumberConnections];
+        }
+        accept(new NetElementVisitor()
+        {
+            private int idx = 0;
+
+            @Override
+            public boolean visit(Connection conn)
+            {
+                bestWeights[idx++] = conn.getWeight();
+                return false;
+            }
+        });
+    }
+
+    private void restoreBestWeights()
+    {
+        accept(new NetElementVisitor()
+        {
+            private int idx = 0;
+
+            @Override
+            public boolean visit(Connection conn)
+            {
+                conn.setWeight(bestWeights[idx++]);
+                return false;
+            }
+        });
+    }
+
+    private static class Evaluation
+    {
+        double error = Double.NaN;    // average, without the regularization term
+        double accuracy = Double.NaN; // fraction that is classified correctly
+    }
+
+    // Measure the net with its current weights. Doesn't change any statistics.
+    private Evaluation evaluate(List<Sample> samples) throws SampleException
+    {
+        Evaluation result = new Evaluation();
+        if (samples.isEmpty()) {
+            return result;
+        }
+        double sum = 0.0;
+        int correct = 0;
+        boolean classifier = layers.get(layers.size()-1).isClassifier();
+        for (Sample sample : samples) {
+            propagate(sample);
+            sum += getSampleError(sample);
+            if (classifier && isCorrect(sample)) {
+                correct++;
+            }
+        }
+        result.error = sum / samples.size();
+        if (classifier) {
+            result.accuracy = (double)correct / samples.size();
+        }
+        return result;
+    }
+
+    // For classifiers: does the output neuron with the largest output value
+    // indicate the right class?
+    private boolean isCorrect(Sample sample)
+    {
+        Neuron.MaxRowCol max = layers.get(layers.size()-1).executeCommand(new Neuron.MaxNeuronCommand());
+        return sample.getTargetVal(max.row, max.col) > 0.0;
     }
 
     // The average error over all samples, using the current weights
     double averageError() throws SampleException
     {
-        double sum = 0.0;
-        for (Sample sample : sampleSet.getSamples()) {
-            propagate(sample);
-            sum += getError(sample);
-        }
-        return sum / sampleSet.getSamples().size();
+        return evaluate(sampleSet.getSamples()).error + getRegularizationError();
     }
 
     public void run() throws SampleException
@@ -623,7 +780,11 @@ public class Net implements NetElement
     public boolean validate() throws SampleException
     {
         run();
-        double average = averageError();
+        Evaluation evaluation = evaluate(sampleSet.getSamples());
+        double average = evaluation.error + getRegularizationError();
+        if (!Double.isNaN(evaluation.accuracy)) {
+            System.out.println("\nCorrect: " + Math.round(evaluation.accuracy * 1000.0) / 10.0 + "%");
+        }
         System.out.println("\nAverage error = " + average + ", threshold = "
                 + trainingParams.getErrorThreshold());
         return average <= trainingParams.getErrorThreshold();
@@ -662,19 +823,7 @@ public class Net implements NetElement
             // and low to indicate no match.
 
             if (lastLayer.isClassifier()) {
-                //double maxOutput = (numeric_limits<double>::min)();
-                int maxCol, maxRow;
-
-                Neuron.MaxNeuronCommand action = new Neuron.MaxNeuronCommand();
-                Neuron.MaxRowCol max = lastLayer.executeCommand(action);
-                maxCol = max.col;
-                maxRow = max.row;
-                if (sample.getTargetVal(maxRow, maxCol) > 0.0) {
-                    System.out.print( "Correct");
-                } else {
-                    System.out.print( "Wrong");
-                }
-                System.out.println();
+                System.out.println(isCorrect(sample) ? "Correct" : "Wrong");
             }
 
             // Optionally enable the following line to display the current eta value
