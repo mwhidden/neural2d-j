@@ -6,7 +6,7 @@ Run all commands from the top directory of the project. Make a place to experime
 
     mkdir -p play
     cp examples/*.xml play/
-    n2d() { java -cp neural2d-j/target/neural2d-j-0.0.0.1-SNAPSHOT.jar neural2d.Neural2DJ "$@"; }
+    n2d() { java -cp neural2d-j/target/neural2d-j-0.1.0.1-SNAPSHOT.jar:jgl/target/jgl-2.4b4.jar neural2d.Neural2D "$@"; }
 
 The results in this tutorial were measured with this program, but yours may differ a little.
 
@@ -34,10 +34,10 @@ Look at `play/xor-net.xml`. It describes three layers of neurons: 2 inputs, 4 hi
 
     n2d train play/xor-net.xml play/xor-samples.xml play/xor-trained.xml --log play/xor.csv
 
-It should end with something like this:
+It should end with something like this, between lines with the date and time:
 
     Solved!
-    Best pass 375: training error = 2.964631595477964E-4
+    Best pass 672: training error = 3.1462589313277636E-4
     Saving weights...
 
 A *pass* is one trip through all samples. After each sample, the net changed its weights a little to make its output better. Nobody told it how to calculate XOR.
@@ -54,29 +54,38 @@ Everything the net learned is in `play/xor-trained.xml`, under `<weights>`. Ther
 
 | To | bias | from input 1 | from input 2 |
 |---|---|---|---|
-| hidden 1 | 1.39 | 1.56 | -1.56 |
-| hidden 2 | -1.44 | 1.60 | -1.60 |
+| hidden 1 | -1.47 | 1.63 | -1.63 |
+| hidden 2 | -1.37 | -1.54 | 1.54 |
 
 | To | bias | from hidden 1 | from hidden 2 |
 |---|---|---|---|
-| output | 2.28 | -2.57 | 2.57 |
+| output | 2.26 | 2.55 | 2.56 |
 
 Each neuron does the same simple thing: multiply each input by its weight, add them up, add the bias, and put the sum through a *transfer function*. Here that's `tanh`, which squeezes any number into the range -1 to 1.
 
 For the inputs -1 and -1:
 
-    hidden 1 = tanh( 1.39 + 1.56 * -1 - 1.56 * -1) = tanh( 1.39) =  0.88
-    hidden 2 = tanh(-1.44 + 1.60 * -1 - 1.60 * -1) = tanh(-1.44) = -0.89
-    output   = tanh( 2.28 - 2.57 * 0.88 + 2.57 * -0.89) = tanh(-2.27) = -0.98
+    hidden 1 = tanh(-1.47 + 1.63 * -1 - 1.63 * -1) = tanh(-1.47) = -0.90
+    hidden 2 = tanh(-1.37 - 1.54 * -1 + 1.54 * -1) = tanh(-1.37) = -0.88
+    output   = tanh( 2.26 + 2.55 * -0.90 + 2.56 * -0.88) = tanh(-2.29) = -0.98
 
 **Exercise 1.** Do the same for the other three cases. Then describe in words when each hidden neuron is positive. How does the output neuron combine them?
 
 <details><summary>Answer</summary>
 
-Hidden 1 is positive unless the inputs are exactly (-1, 1). Hidden 2 is positive only if they are exactly (1, -1). So each hidden neuron detects one of the two cases in which the inputs differ. The output is negative when hidden 1 is positive and hidden 2 is negative, meaning that neither case was detected.
+Hidden 1 is positive only if the inputs are exactly (1, -1). Hidden 2 is positive only if they are exactly (-1, 1). So each hidden neuron detects one of the two cases in which the inputs differ. The output is positive when either of them is, and negative when neither case was detected.
 
 With another seed, the net may find another solution.
 </details>
+
+### See it
+
+If you have a screen, look at the net itself, and then at its answers (press Enter in the terminal to go on):
+
+    n2d run play/xor-trained.xml play/xor-samples.xml --model
+    n2d run play/xor-trained.xml play/xor-samples.xml --plot
+
+The plot shows the output as the height, for all inputs from -1 to 1. The net only saw the four corners. It made up everything in between. Add `--plot` when you train to see the surface bend into shape.
 
 ### How it learns
 
@@ -87,7 +96,7 @@ For each sample, the program does this:
 3. **Propagate back.** For each weight, work out whether the error would go up or down if the weight were a bit larger, and how fast. That slope is called the *gradient*. The output neuron's share of the blame is passed back to the hidden neurons through the same weights.
 4. **Take a step.** Move each weight a little in the direction that lowers the error. The *learning rate*, `eta`, sets how large the step is.
 
-In the code, these are `feedForward`, `calcOutputGradients`, `calcHiddenGradients` and `updateInputWeights` in `NeuronImpl.java`.
+In the code, these are `feedForward`, `calcGradient` (in `OutputNeuron.java` and `HiddenNeuron.java`) and `updateInputWeights`. The others are in `NeuronImpl.java`.
 
 Open `play/xor.csv` in a spreadsheet and plot `train_error` against `pass`. Is progress steady?
 
@@ -104,7 +113,7 @@ Set `maxPasses` to 3000, so that failures don't take long. One run can be lucky,
 
 <details><summary>Answer</summary>
 
-It never learns XOR. The error stays at 0.5, which means the net answers about 0 to everything. AND is easy: about 270 passes.
+It never learns XOR. The error stays at 0.5, which means the net answers about 0 to everything. AND is easy: fewer than 300 passes.
 
 Draw the four cases as points on paper. A single neuron can only draw one straight line, with positive answers on one side. One line separates AND, but no line separates XOR. In Part 1, each hidden neuron drew its own line.
 </details>
@@ -113,13 +122,13 @@ Draw the four cases as points on paper. A single neuron can only draw one straig
 
 <details><summary>Answer</summary>
 
-We solved this many of 10 seeds within 3000 passes:
+We solved this many of 100 seeds within 3000 passes:
 
 | Hidden neurons | 1 | 2 | 3 | 4 | 8 |
 |---|---|---|---|---|---|
-| Solved | 0 | 9 | 10 | 10 | 10 |
+| Solved | 0 | 79 | 100 | 100 | 100 |
 
-One isn't enough. Two are, as you saw, but with an unlucky start (seed 5) the net gets stuck: every small step makes things worse, although a better solution exists elsewhere. That's a *local minimum*. Extra neurons give it more ways out.
+One isn't enough. Two are, as you saw, but with an unlucky start (such as seed 12) the net gets stuck: every small step makes things worse, although a better solution exists elsewhere. That's a *local minimum*. Extra neurons give it more ways out.
 </details>
 
 **Exercise 4: How fast should it learn?** Set `dynamicEta` to `false`, so that the learning rate stays as you set it. Try an `eta` of 0.001, 0.01, 0.1, 0.5 and 1.
@@ -131,10 +140,10 @@ With 6 seeds each:
 | `eta` | Solved | Passes needed |
 |---|---|---|
 | 0.001 | 0 | more than 3000 |
-| 0.01 | 6 | 1567 to 2766 |
-| 0.1 | 6 | 260 to 350 |
-| 0.5 | 4 | 241 to 310 |
-| 1 | 0 | |
+| 0.01 | 6 | 1518 to 2911 |
+| 0.1 | 5 | 256 to 338 |
+| 0.5 | 6 | 232 to 316 |
+| 1 | 1 | 363 |
 
 Small steps are safe but slow. Steps that are too large jump past the solution, and may push the sums so far from 0 that `tanh` is nearly flat. Then the gradient is nearly 0, and learning stops.
 
@@ -145,7 +154,7 @@ Set `dynamicEta` to `true` again with an `eta` of 0.01, and look at the `eta` co
 
 <details><summary>Answer</summary>
 
-With 6 seeds each: 0 didn't quite get there in 3000 passes, 0.5 took 1567 to 2766, and 0.9 took 347 to 593. Steps in the same direction add up. With 0.9 they can grow to about 10 times their size, so it's much like a larger `eta`. What do you expect from 0.9 with an `eta` of 0.1?
+With 6 seeds each: 0 didn't quite get there in 3000 passes, 0.5 took 1518 to 2911, and 0.9 took 338 to 609. Steps in the same direction add up. With 0.9 they can grow to about 10 times their size, so it's much like a larger `eta`. What do you expect from 0.9 with an `eta` of 0.1?
 </details>
 
 **Exercise 6: Does the transfer function matter?** Set `dynamicEta` back to `true`. Change the `<tf>` of the hidden layer to `identity`, which passes on the sum unchanged. Then try `logistic`, `gaussian` and `ramp`.
@@ -154,7 +163,7 @@ With 6 seeds each: 0 didn't quite get there in 3000 passes, 0.5 took 1567 to 276
 
 With `identity` the net can't learn XOR, just as in exercise 2. Sums of sums are only sums, so the hidden layer adds nothing. Nets need a transfer function that bends.
 
-The others do bend. With 5 seeds each, `gaussian` solved all 5, in 261 to 413 passes. `ramp` solved 4, and got stuck once: it's completely flat outside -1 to 1, so there the gradient is 0. `logistic` solved none within 3000 passes, though some came close. Its slope is at most a quarter of that of `tanh`, so it learns more slowly.
+The others do bend. With 5 seeds each, `gaussian` solved all 5, in 274 to 355 passes. `ramp` solved 3, and got stuck twice: it's completely flat outside -1 to 1, so there the gradient is 0. `logistic` solved only 2 within 3000 passes, and both took more than 2600. Its slope is at most a quarter of that of `tanh`, so it learns more slowly.
 </details>
 
 ## Part 3: Recognizing digits
@@ -175,10 +184,10 @@ After 150 passes, with 3 seeds each:
 
 | Held back | Trained with | Training error | Test error | Test accuracy |
 |---|---|---|---|---|
-| 0.25 | 150 | 0.00005 | 0.008 to 0.015 | 94 to 98% |
-| 0.5 | 100 | 0.00006 | 0.015 to 0.019 | 95 to 100% |
-| 0.8 | 40 | 0.0001 | 0.027 to 0.043 | 89 to 96% |
-| 0.9 | 20 | 0.0002 | 0.035 to 0.071 | 81 to 96% |
+| 0.25 | 150 | 0.00005 | 0.007 to 0.012 | 96 to 98% |
+| 0.5 | 100 | 0.00006 | 0.010 to 0.017 | 96 to 99% |
+| 0.8 | 40 | 0.0001 | 0.030 to 0.037 | 94 to 96% |
+| 0.9 | 20 | 0.0002 | 0.041 to 0.060 | 85 to 91% |
 
 The training error is always close to 0, so it says nothing about how good the net is. With few examples, the net memorizes their noise too. That's *overfitting*, and the gap between the two errors shows it.
 </details>
@@ -190,7 +199,7 @@ The training error is always close to 0, so it says nothing about how good the n
 | Each neuron sees | Connections | Test accuracy, 3 seeds |
 |---|---|---|
 | 1 pixel | 1690 | 94 to 100% |
-| 3x3 patch | 2538 | 94 to 98% |
+| 3x3 patch | 2538 | 96 to 98% |
 | whole image | 6450 | 96 to 100% |
 
 (With `errorThreshold` 0 and `testFraction` 0.25.) There's no clear winner: these digits are so simple that the output layer can do most of the work. The patches need far fewer connections than the whole image, which matters more for large images.
@@ -202,7 +211,7 @@ Try to make the problem harder until it does make a difference. For example, shi
 
 <details><summary>Answer</summary>
 
-Not here. The training error rises, as you'd expect, but the test error doesn't fall. It goes from 0.027 to 0.043 without `lambda`, to 0.033 to 0.044 with 1, and 0.059 to 0.067 with 10. With 100 the net learns nothing, and gets about 8% correct, no better than guessing.
+Not here. The training error rises, as you'd expect, but the test error doesn't fall. It goes from 0.030 to 0.037 without `lambda`, to 0.033 to 0.042 with 1, and 0.058 to 0.067 with 10. With 100 the net learns nothing, and gets about 8% correct, no better than guessing.
 
 Not every technique helps with every problem. That's why you measure on held-back samples.
 </details>
@@ -224,7 +233,7 @@ Not every technique helps with every problem. That's why you measure on held-bac
       </convolve>
     </layer>
 
-Change the hidden layer's `<from>` to `edges`. Each neuron in `edges` applies the same nine weights to its own 3x3 patch, and training doesn't change them. Which digits would be hard to tell apart with only this filter? Check your guess.
+Change the hidden layer's `<from>` to `edges`. Each neuron in `edges` applies the same nine weights to its own 3x3 patch, and training doesn't change them. Use `--model` to check that the layers are connected as you intended. Which digits would be hard to tell apart with only this filter? Check your guess.
 
 **Exercise 12: Your own problem.** Pick something with a few numbers as input and an answer you can check, such as whether a point lies inside a circle. Scale the inputs to about -1 to 1. Make a few hundred samples, hold back a quarter, and find the smallest net that does well.
 
@@ -235,7 +244,7 @@ Change the hidden layer's `<from>` to `edges`. Each neuron in `edges` applies th
 | Weight | How strongly one neuron affects another | `<connectionWeight>` |
 | Bias | A constant added to a neuron's sum | the layer named `$$bias` |
 | Transfer function | Bends the sum into the output | `<tf>` |
-| Gradient | How the error reacts to a small change | `calcHiddenGradients` |
+| Gradient | How the error reacts to a small change | `calcGradient` |
 | Learning rate | Size of the steps | `eta` |
 | Momentum | Part of the previous step that is added | `alpha` |
 | Pass, or epoch | One trip through all training samples | `maxPasses` |

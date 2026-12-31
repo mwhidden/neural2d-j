@@ -43,7 +43,7 @@ public abstract class NeuronImpl implements Neuron
     // So we look at each neuron that this neuron are feeds into, and determine
     // the error in that forward neuron's output.
     //
-    // See calcOutputGradient and calcHiddenGradients
+    // See calcGradient
     protected double gradient;
 
     // All the input and output connections for this neuron.
