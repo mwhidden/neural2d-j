@@ -6,7 +6,8 @@
 
 ### Local Setting ###
 
-LOCALCLASSPATH = jgl.jar
+#LOCALCLASSPATH = jgl.jar
+LOCALCLASSPATH = ../../neural2d-j/target/classes/
 
 FILES = bezcurve bezmesh bezsurf checker clip colormat cube doublebuffer \
 	hello light lines list material mipmap model movelight pickdepth \
@@ -25,7 +26,7 @@ FILES = bezcurve bezmesh bezsurf checker clip colormat cube doublebuffer \
 
 ### TARGETS ###
 
-all:	jgl.jar $(FILES)
+all:	$(FILES)
 	@echo "Compile Examples of jGL in Application Mode ok."
 
 jgl.jar:

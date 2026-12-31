@@ -6,7 +6,7 @@
 
 ### GLOBAL SETTING ###
 
-JAVAHOME = /usr/local/jdk1.5.0_09
+JAVAHOME = /usr
 JAVAC = $(JAVAHOME)/bin/javac
 JAVA = $(JAVAHOME)/bin/java
 JAVADOC = $(JAVAHOME)/bin/javadoc
@@ -17,14 +17,14 @@ CLASSPATH =
 FLAGS = -O -g:none -deprecation -Xlint:unchecked
 # FLAGS =
 
-MAKE = /usr/local/bin/make
-CP = /usr/local/bin/cp -uv
-MV = /usr/local/bin/mv
-GZIP = /usr/local/bin/gzip
-TAR = /usr/local/bin/tar -zcvf
-ZIP = /usr/local/bin/zip -p -r
+MAKE = /usr/bin/make
+CP = /bin/cp 
+MV = /bin/mv
+GZIP = /usr/bin/gzip
+TAR = /usr/bin/tar -zcvf
+ZIP = /usr/bin/zip -p -r
 # MKDIR = /usr/local/bin/mkdir
 # RMDIR = /usr/local/bin/rmdir
-RM = /usr/local/bin/rm -fr
+RM = /bin/rm -fr
 
 ### GLOBAL SETTING ###

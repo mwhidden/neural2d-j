@@ -6,7 +6,7 @@
 
 ### Local Setting ###
 
-LOCALCLASSPATH = jgl.jar
+LOCALCLASSPATH = ../../neural2d-j/target/classes/
 
 # LOCALCLASSPATH = jgl.jar:$(CLASSPATH)
 
@@ -26,7 +26,7 @@ FILES = bezcurve bezmesh bezsurf checker clip colormat cube doublebuffer \
 	@echo "Compile" $< "and Convert" $*.html
 	@$(JAVAC) $(FLAGS) -classpath $(LOCALCLASSPATH) $<
 	@$(CP) $*.html $*-pi.html
-	@$(HTMLCONV) $*-pi.html
+	#@$(HTMLCONV) $*-pi.html
 	@cd .. ; $(RM) $(BACKUPDIR)
 
 ### TARGETS ###
@@ -35,7 +35,8 @@ all:	jgl.jar $(FILES)
 	@echo "Compile Examples of jGL ok."
 
 jgl.jar:
-	@cd ..; $(MAKE) update
+	@echo jgl
+	#@cd ..; $(MAKE) update
 
 clean:
 	@$(RM) jgl.jar
