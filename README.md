@@ -2,6 +2,8 @@
 A neural net simulator in Java. The core logic of the neural net is based on neural2d, the work of David R. Miller (see https://github.com/davidrmiller/neural2d).
 
 
+See [BUILDING.md](BUILDING.md) for how to compile and run it in detail, and [TUTORIAL.md](TUTORIAL.md) to learn how neural nets work with it.
+
 ## Build
 Requires JDK 8 or later and Maven.
 
