@@ -18,7 +18,8 @@ public abstract class Layer implements NetElement
     private final LayerConfig params;
     private final List<Neuron> neurons; // 2d array, flattened index = y * sizeX + x
     private final int numNeurons;
-    private final ForkJoinPool pool = new ForkJoinPool();
+    // Smallest number of neurons that is worth handing to another thread
+    private static final int MIN_PARALLEL_SIZE = 128;
 
     public Layer(LayerConfig params)
     {
@@ -166,7 +167,7 @@ public abstract class Layer implements NetElement
     private static class ConnectionCountVisitor extends NetElementVisitor
     {
         private static final int FORWARD = 0;
-        private static final int BACKWARD = 0;
+        private static final int BACKWARD = 1;
         private final int dir;
         int count = 0;
         public ConnectionCountVisitor(int dir)
@@ -214,7 +215,11 @@ public abstract class Layer implements NetElement
     public <T> T executeCommand(Command<Neuron,T> action)
     {
         LayerTask<T> lAction = new LayerTask<>(action);
-        return pool.invoke(lAction).getResult();
+        // Small layers aren't worth the cost of switching threads.
+        if(!action.canParallelize() || numNeurons < MIN_PARALLEL_SIZE){
+            return lAction.compute().getResult();
+        }
+        return ForkJoinPool.commonPool().invoke(lAction).getResult();
     }
 
     static class AccumulateForwardWeights implements Command<Layer,Double>
@@ -243,7 +248,6 @@ public abstract class Layer implements NetElement
     {
         private final int startCol, startRow;
         private final int numCols, numRows;
-        private final int numSplits;
         private final Command<Neuron,T> action;
 
         public LayerTask(Command<Neuron,T> action)
@@ -253,41 +257,35 @@ public abstract class Layer implements NetElement
 
         protected LayerTask(Command<Neuron,T> action, int startX, int startY, int lenX, int lenY)
         {
-            this(action, startX, startY, lenX, lenY, 0);
-        }
-
-        protected LayerTask(Command<Neuron,T> action, int startX, int startY, int lenX, int lenY, int numSplits)
-        {
             this.startCol = startX;
             this.startRow = startY;
             this.numCols = lenX;
             this.numRows = lenY;
-            this.numSplits = numSplits;
             this.action = action;
         }
 
-        private class LayerTaskVisitor extends NetElementVisitor
+        // Execute the action on only those neurons that belong to this task.
+        private JoinableResult<T> executeRange()
         {
-            JoinableResult<T> result;
-            @Override
-            public boolean visit(Neuron n){
-                JoinableResult<T> res = action.execute(n);
-                if(result == null){
-                    result = res;
-                } else {
-                    result.join(res.getResult());
+            JoinableResult<T> result = null;
+            for(int row = startRow; row < startRow + numRows; row++){
+                for(int col = startCol; col < startCol + numCols; col++){
+                    JoinableResult<T> res = action.execute(getNeuron(row, col));
+                    if(result == null){
+                        result = res;
+                    } else {
+                        result.join(res.getResult());
+                    }
                 }
-                return false;
             }
+            return result;
         }
 
         @Override
         protected JoinableResult<T> compute()
         {
-            if(!action.canParallelize() || numCols*numRows < 128 /* && numSplits < numProcessors */){
-                LayerTaskVisitor v = new LayerTaskVisitor();
-                accept(v);
-                return v.result;
+            if(!action.canParallelize() || numCols*numRows < MIN_PARALLEL_SIZE){
+                return executeRange();
             } else {
                 LayerTask<T> left, right;
                 // First split horizontally, preserving rows, since
@@ -296,13 +294,13 @@ public abstract class Layer implements NetElement
                 // ask the Layer to do the split?
                 if(numRows > 1){
                     int rowSplit = numRows/2;
-                    left = new LayerTask(action, startCol, startRow, numCols, rowSplit, numSplits+1);
-                    right = new LayerTask(action, startCol, startRow+rowSplit, numCols, numRows-rowSplit, numSplits+1);
+                    left = new LayerTask<>(action, startCol, startRow, numCols, rowSplit);
+                    right = new LayerTask<>(action, startCol, startRow+rowSplit, numCols, numRows-rowSplit);
                 } else {
                     // Split columns in this row, then
                     int colSplit = numCols/2;
-                    left = new LayerTask(action, startCol, startRow, colSplit, numRows, numSplits+1);
-                    right = new LayerTask(action, startCol+colSplit, startRow, numCols-colSplit, numRows, numSplits+1);
+                    left = new LayerTask<>(action, startCol, startRow, colSplit, numRows);
+                    right = new LayerTask<>(action, startCol+colSplit, startRow, numCols-colSplit, numRows);
                 }
                 left.fork();
                 JoinableResult<T> result = right.compute();

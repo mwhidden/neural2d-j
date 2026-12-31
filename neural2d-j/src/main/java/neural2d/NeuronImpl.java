@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class NeuronImpl implements Neuron
 {
     protected double output, gradient;
+    protected double netInput; // sum of the weighted inputs, before the transfer function
     // All the input and output connections for this neuron.
     List<Connection> connections;   // the container of Connection records
     Set<Neuron> sourceNeurons;
@@ -63,24 +64,24 @@ public class NeuronImpl implements Neuron
     // For backprop training
     // The error gradient of a hidden-layer neuron is equal to the derivative
     // of the activation function of the hidden layer evaluated at the
-    // local output of the neuron times the sum of the product of
-    // the primary outputs times their associated hidden-to-output weights.
+    // net input of the neuron times the sum of the product of the
+    // next layer's gradients times their associated weights.
     //
     @Override
     public void calcHiddenGradients(){
         double dow = sumDOW_nextLayer();
-        gradient = dow * transferFunction.derivative().transfer(output);
+        gradient = dow * transferFunction.derivative().transfer(netInput);
     }
 
     // For backprop training
     // The error gradient of an output-layer neuron is equal to the target (desired)
     // value minus the computed output value, times the derivative of
-    // the output-layer activation function evaluated at the computed output value.
+    // the output-layer activation function evaluated at the neuron's net input.
     //
     @Override
     public void calcOutputGradients(double targetVal){
         double delta = targetVal - output;
-        gradient = delta * transferFunction.derivative().transfer(output);
+        gradient = delta * transferFunction.derivative().transfer(netInput);
     }
 
     @Override
@@ -214,16 +215,19 @@ public class NeuronImpl implements Neuron
         FeedForwardVisitor v = new FeedForwardVisitor();
         acceptBackward(v);
 
+        netInput = v.sum;
+
         // Shape the output by passing it through the transfer function:
-        setOutput(transferFunction.transfer(v.sum));
+        setOutput(transferFunction.transfer(netInput));
     }
 
-    private static class UpdateWeightsVisitor extends NetElementVisitor
+    private class UpdateWeightsVisitor extends NetElementVisitor
     {
-        double eta, alpha, gradient;
+        final double eta, alpha, decay, gradient;
 
-        public UpdateWeightsVisitor(double eta, double alpha, double gradient)
+        public UpdateWeightsVisitor(double eta, double alpha, double decay, double gradient)
         {
+            this.decay = decay;
             this.eta = eta;
             this.alpha = alpha;
             this.gradient = gradient;
@@ -236,11 +240,13 @@ public class NeuronImpl implements Neuron
             Neuron fromNeuron = conn.getFromNeuron();
             double oldDeltaWeight = conn.getDeltaWeight();
 
+            // Regularization pulls weights toward zero, but not bias weights:
+            double pull = conn == biasConnection ? 0.0 : decay * conn.getWeight();
+
             double newDeltaWeight =
                     // Individual input, magnified by the gradient and train rate:
                     eta
-                    * fromNeuron.getOutput()
-                    * gradient
+                    * (fromNeuron.getOutput() * gradient - pull)
                     // Add momentum = a fraction of the previous delta weight;
                     + alpha
                     * oldDeltaWeight;
@@ -254,10 +260,10 @@ public class NeuronImpl implements Neuron
 
     // For backprop training
     @Override
-    public void updateInputWeights(double eta, double alpha){
+    public void updateInputWeights(double eta, double alpha, double decay){
         // The weights to be updated are the weights from the neurons in the
         // preceding layer (the source layer) to this neuron:
-        UpdateWeightsVisitor v = new UpdateWeightsVisitor(eta, alpha, gradient);
+        UpdateWeightsVisitor v = new UpdateWeightsVisitor(eta, alpha, decay, gradient);
         acceptBackward(v);
     }
 

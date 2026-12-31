@@ -56,7 +56,7 @@ public class Neural2DJ
     public static String usage()
     {
         return "Usage: Neural2DJ train <NOM> <input file> <trained NOM> [--force|-f]\n"
-                + "             Train the network described by the NOM using the .\n"
+                + "             Train the network described by the NOM using the\n"
                 + "             given input file. The trained network is written to\n"
                 + "             the trained NOM file.\n"
                 + "           --force/-f if the trained NOM file exists, overwrite it.\n"
@@ -110,26 +110,33 @@ public class Neural2DJ
                         force = true;
                         break;
                     default:
-                        if (force) {
+                        if (outputFile != null) {
                             throw new IllegalArgumentException("Unexpected argument: " + arg);
-                        } else {
-                            outputFile = new File(arg);
-                            if (outputFile.exists()) {
-                                if (!force) {
-                                    throw new IllegalArgumentException("Output file for trained NOM exists '"
-                                            + arg + "'.");
-                                } else {
-                                    if (!outputFile.isFile()
-                                            || !outputFile.canWrite()) {
-                                        throw new IllegalArgumentException("Cannot write to output file for trained NOM '"
-                                                + arg + "'.");
-                                    }
-                                }
-                            }
                         }
+                        outputFile = new File(arg);
                 }
             } else {
                 throw new IllegalArgumentException("Unexpected argument: " + arg);
+            }
+        }
+
+        if (inputs == null) {
+            throw new IllegalArgumentException("Missing arguments.");
+        }
+        // Check the output file now, rather than after a long training session.
+        if (mode == Mode.TRAIN) {
+            if (outputFile == null) {
+                throw new IllegalArgumentException("Missing output file for trained NOM.");
+            }
+            if (outputFile.exists()) {
+                if (!force) {
+                    throw new IllegalArgumentException("Output file for trained NOM exists '"
+                            + outputFile + "'.");
+                }
+                if (!outputFile.isFile() || !outputFile.canWrite()) {
+                    throw new IllegalArgumentException("Cannot write to output file for trained NOM '"
+                            + outputFile + "'.");
+                }
             }
         }
 
@@ -143,14 +150,17 @@ public class Neural2DJ
     public void run() throws Net.SampleException, ConfigurationException
     {
         if (mode == Mode.TRAIN) {
-            myNet.train();
-            System.out.println("Solved!   -- Saving weights...");
+            if(myNet.train()){
+                System.out.println("Solved!   -- Saving weights...");
+            } else {
+                System.out.println("Error threshold not reached. -- Saving weights...");
+            }
             config.writeTrainedNOM(myNet, outputFile);
         } else if(mode == Mode.VALIDATE){
             if(myNet.validate()){
-                System.out.println("Validition succeeded.");
+                System.out.println("Validation succeeded.");
             } else {
-                System.out.println("Validition failed.");
+                System.out.println("Validation failed.");
             }
         } else {
             myNet.run();
