@@ -1,0 +1,30 @@
+<net>
+  <topology>
+    <input>
+      <name>input</name>
+      <size>8x8</size>
+    </input>
+    <layers>
+      <layer>
+        <name>hidden</name>
+        <size>1x20</size>
+        <from>input</from>
+        <tf>tanh</tf>
+      </layer>
+    </layers>
+    <output classifier="true">
+      <name>output</name>
+      <size>1x2</size>
+      <from>hidden</from>
+      <tf>tanh</tf>
+    </output>
+  </topology>
+  <trainingParams>
+    <eta>0.01</eta>
+    <alpha>0.5</alpha>
+    <errorThreshold>0</errorThreshold>
+    <reportEveryNth>10000</reportEveryNth>
+    <maxPasses>150</maxPasses>
+    <testFraction>0.667</testFraction>
+  </trainingParams>
+</net>

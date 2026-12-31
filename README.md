@@ -15,7 +15,7 @@ Requires Maven and a JDK, version 8 to 25.
     java -cp $CP neural2d.Neural2D validate xor-trained.xml examples/xor-samples.txt
     java -cp $CP neural2d.Neural2D run xor-trained.xml examples/xor-samples.txt
 
-`examples/digits-*.xml` is a larger net that classifies 7x5 pixel digits. Use `--force` to overwrite a trained net.
+`examples/digits-*.xml` is a larger net that classifies 7x5 pixel digits. Use `--force` to overwrite a trained net. The `circle`, `shifted-digits` and `lines` examples show how the design of a net affects its results. The [tutorial](TUTORIAL.md) explores them.
 
 ## See it
     java -cp $CP neural2d.Neural2D --model run xor-trained.xml examples/xor-samples.txt
