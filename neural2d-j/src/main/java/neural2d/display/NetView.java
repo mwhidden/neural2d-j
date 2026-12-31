@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 import jgl.GL;
 import jgl.GLAUX;
 import jgl.GLUT;
@@ -12,6 +13,7 @@ import neural2d.Layer;
 import neural2d.LayerType;
 import neural2d.Net;
 import neural2d.NetElementVisitor;
+import neural2d.Neural2D;
 
 /**
  * <p>
@@ -55,25 +57,56 @@ class NetView extends View
         // of forward propagation, but so that we can arrange them
         // off axis so they don't overlap if multiple layers feed
         // together into a forward layer.
-        /* func add node, plane
-         if node has already been assigned a plane
-         return
-         add node to plane
-         if node has children
-         foreach child
-         add child, plane+1*/
-        PlaneView firstPlane = new PlaneView(this, myGL, myAUX, myUT);
+        //
+        // The plane number of a layer is the length of the longest path to it
+        // from the input layer. The layers are in order of forward propagation,
+        // so the plane of a layer is known before we look at its connections.
         planes.clear();
         planesMap.clear();
-        planes.add(firstPlane);
-        addToPlane(layers.get(0), firstPlane);
-        int idx = 0;
-        for (PlaneView plane : planes) {
-            System.out.print("plane " + (idx++) + " has layers: ");
-            for (LayerView l : plane.layers) {
-                System.out.print(l.layer.getName() + " ");
+        final Map<LayerView, Integer> planeNumbers = new HashMap<>();
+        for (LayerView layerView : layers) {
+            planeNumbers.put(layerView, 0);
+        }
+        for (LayerView layerView : layers) {
+            final int next = planeNumbers.get(layerView) + 1;
+            layerView.layer.accept(new NetElementVisitor()
+            {
+                @Override
+                public boolean visit(Connection conn)
+                {
+                    LayerView to = getLayerView(conn.getToNeuron().getLayer());
+                    planeNumbers.put(to, Math.max(next, planeNumbers.get(to)));
+                    return false;
+                }
+            });
+        }
+        // The output layer always gets the last plane to itself. Other layers may
+        // be as far from the input layer if they aren't connected to the output.
+        LayerView output = layers.get(layers.size() - 1);
+        int last = planeNumbers.get(output);
+        for (LayerView layerView : layers) {
+            if (layerView != output) {
+                last = Math.max(last, planeNumbers.get(layerView) + 1);
             }
-            System.out.println();
+        }
+        planeNumbers.put(output, last);
+
+        for (int i = 0; i <= last; i++) {
+            planes.add(new PlaneView(this, myGL, myAUX, myUT));
+        }
+        for (LayerView layerView : layers) {
+            PlaneView plane = planes.get(planeNumbers.get(layerView));
+            plane.addLayer(layerView);
+            planesMap.put(layerView, plane);
+        }
+        if (Neural2D.LOG.isLoggable(Level.FINE)) {
+            for (int i = 0; i <= last; i++) {
+                StringBuilder names = new StringBuilder();
+                for (LayerView layerView : planes.get(i).layers) {
+                    names.append(" ").append(layerView.layer.getName());
+                }
+                Neural2D.LOG.fine("plane " + i + " has layers:" + names);
+            }
         }
         int numPlanes = planes.size();
         float planeThickness = size[0] / (numPlanes + 1);
@@ -85,67 +118,6 @@ class NetView extends View
             nx += planeThickness;
             plane.resize(planeThickness, size[1], size[2]);
             plane.layout();
-        }
-    }
-
-    private void addToPlane(LayerView layerView,
-            PlaneView plane)
-    {
-        // Count how many planes of layers we need. One
-        // display plane may have more than one layer if
-        // several layers are 'siblings'.
-        /* func add node, plane
-         if node has already been assigned a plane
-         return
-         add node to plane
-         if node has children
-         foreach child
-         add child, plane+1
-         final cleanup, if the output layer is an a plane
-         with other layers, move it to a layer by itself.
-         */
-        if (!planesMap.containsKey(layerView)) {
-            Layer layer = layerView.layer;
-
-            planesMap.put(layerView, plane);
-            plane.addLayer(layerView);
-            // Visit each layer that is on a forward
-            // connection from neurons in the current layer.
-            layer.accept(new AddChildrenToPlaneVisitor());
-        }
-    }
-
-    private class AddChildrenToPlaneVisitor extends NetElementVisitor
-    {
-
-        private PlaneView plane;
-
-        private AddChildrenToPlaneVisitor()
-        {
-            this.plane = null;
-        }
-
-        @Override
-        public boolean visit(Connection conn)
-        {
-            LayerView layerView
-                    = getLayerView(conn.getToNeuron().getLayer());
-            if (plane == null) {
-                if (!planesMap.containsKey(layerView)) {
-                    // First time we've encountered a layer, and another
-                    // visitor has not already to create a plane for it,
-                    // so make the plane.
-                    plane = new PlaneView(NetView.this, myGL, myAUX, myUT);
-                    planes.add(plane);
-                } else {
-                    // Plane already made. Use it.
-                    plane = planesMap.get(layerView);
-                }
-            }
-            // Add this layer to the current plane layer.
-            addToPlane(layerView,
-                    plane);
-            return false;
         }
     }
 

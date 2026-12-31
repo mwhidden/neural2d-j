@@ -41,33 +41,18 @@ class PlaneView extends View
     @Override
     void layout()
     {
-        switch (size()) {
-            case 1:
-                // nothing to do. Layer occupies the whole plane
-                layers.get(0).resize(size[0], size[1], size[2]);
-                layers.get(0).reposition(pos[0], pos[1], pos[2]);
-                break;
-            case 2:
-                // divide the plane in half, one for each layer
-                float mid = size[1] / 2.0f;
-                layers.get(0).resize(size[0], size[1] / 2.0f, size[2] / 2.0f);
-                layers.get(1).resize(size[0], size[1] / 2.0f, size[2] / 2.0f);
-                layers.get(0).reposition(pos[0], pos[1], pos[2] + size[2] / 4.0f);
-                layers.get(1).reposition(pos[0], pos[1] + mid, pos[2] + size[2] / 4.0f);
-                break;
-            case 3:
-                break;
-            case 4:
-                break;
-            case 5:
-            case 6:
-                break;
-            case 7:
-            case 8:
-            case 9:
-                break;
-            default:
-            // error
+        // Divide the plane into a grid that has a cell for each layer. A single
+        // layer occupies the whole plane, and two are above each other.
+        int numRows = (int) Math.ceil(Math.sqrt(size()));
+        int numColumns = (size() + numRows - 1) / numRows;
+        float height = size[1] / numRows;
+        float depth = size[2] / numColumns;
+        for (int i = 0; i < size(); i++) {
+            LayerView layer = layers.get(i);
+            layer.resize(size[0], height, depth);
+            layer.reposition(pos[0],
+                    pos[1] + (i / numColumns) * height,
+                    pos[2] + (i % numColumns) * depth);
         }
         for (LayerView layer : layers) {
             layer.layout();
