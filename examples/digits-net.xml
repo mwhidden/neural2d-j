@@ -1,0 +1,29 @@
+<net>
+  <topology>
+    <input>
+      <name>input</name>
+      <size>7x5</size>
+    </input>
+    <layers>
+      <layer>
+        <name>features</name>
+        <size>14x10</size>
+        <from>input</from>
+        <radius rectangular="true">1x1</radius>
+        <tf>tanh</tf>
+      </layer>
+    </layers>
+    <output classifier="true">
+      <name>output</name>
+      <size>1x10</size>
+      <from>features</from>
+      <tf>tanh</tf>
+    </output>
+  </topology>
+  <trainingParams>
+    <eta>0.01</eta>
+    <dynamicEta>true</dynamicEta>
+    <errorThreshold>0.005</errorThreshold>
+    <reportEveryNth>500</reportEveryNth>
+  </trainingParams>
+</net>

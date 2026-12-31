@@ -12,12 +12,12 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <mvn.javase.version>7</mvn.javase.version>
+        <mvn.javase.version>8</mvn.javase.version>
     </properties>  
 
     <modules>
-        <module>Neural2D-J</module>
-        <module>Neural2D-J-dist</module>
+        <module>neural2d-j</module>
+        <module>neural2d-j-dist</module>
     </modules>
   
     <build>
@@ -25,7 +25,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>2.3.2</version>
+                <version>3.11.0</version>
                 <configuration>
                     <source>1.${mvn.javase.version}</source>
                     <target>1.${mvn.javase.version}</target>
