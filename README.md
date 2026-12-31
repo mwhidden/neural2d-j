@@ -33,7 +33,7 @@ If the net reaches `errorThreshold`, those weights are saved. If it reaches `max
 The errors in the log don't include the `lambda` term, but `errorThreshold` applies to the training error with that term.
 
 ## Configuration notes
-* Sizes are `rows x columns`, but a `radius` is `columns x rows`.
+* Sizes and radii are always `rows x columns`. A `<radius>` of `1x2` reaches 1 row up and down, and 2 columns left and right.
 * Layers must form a single chain. Each names the layer before it with `<from>`.
 * A `<convolve rows="3" cols="3">` layer applies a fixed matrix; its weights are not trained.
 * An `<input>` sample may be an image: `<img src="file:///path/to/image.bmp"/>` (uncompressed, 24 bits per pixel).

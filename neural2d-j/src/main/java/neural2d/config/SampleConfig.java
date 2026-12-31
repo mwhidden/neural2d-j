@@ -25,7 +25,7 @@ import org.w3c.dom.Node;
  */
 public class SampleConfig extends XMLConfig
 {
-    int inSizeX, inSizeY, outSizeX, outSizeY;
+    int inRows, inColumns, outRows, outColumns;
     List<Sample> samples = new ArrayList<>();
     private final static String dtd = "<?xml version=\"1.0\"?>\n"
                 + "<!DOCTYPE sampleSet [\n"
@@ -74,14 +74,14 @@ public class SampleConfig extends XMLConfig
                     try {
                         twoNums = extractTwoNums(content);
                     } catch (NumberFormatException e){
-                        throw new ConfigurationException("Bad XxY format in config file. " + content);
+                        throw new ConfigurationException("Bad ROWSxCOLUMNS format in config file. " + content);
                     }
                     if(input){
-                        inSizeX = twoNums[0];
-                        inSizeY = twoNums[1];
+                        inRows = twoNums[0];
+                        inColumns = twoNums[1];
                     } else {
-                        outSizeX = twoNums[0];
-                        outSizeY = twoNums[1];
+                        outRows = twoNums[0];
+                        outColumns = twoNums[1];
                     }
                     break;
                 case "samples":
@@ -125,13 +125,13 @@ public class SampleConfig extends XMLConfig
                     img = parseImage(node);
 
                     if(img == null){
-                        in = new Matrix(inSizeX, inSizeY);
-                        in.load(MatrixConfig.parse(getNodeContent(node), inSizeX, inSizeY));
+                        in = new Matrix(inRows, inColumns);
+                        in.load(MatrixConfig.parse(getNodeContent(node), inRows, inColumns));
                     }
                     break;
                 case "target":
-                    out = new Matrix(outSizeX, outSizeY);
-                    out.load(MatrixConfig.parse(getNodeContent(node), outSizeX, outSizeY));
+                    out = new Matrix(outRows, outColumns);
+                    out.load(MatrixConfig.parse(getNodeContent(node), outRows, outColumns));
                     break;
             }
         }
@@ -157,8 +157,8 @@ public class SampleConfig extends XMLConfig
                             img = readBMP(is, file);
                         }
                         // Sizes are always rows x columns
-                        if(img.getNumRows() != inSizeX
-                                || img.getNumColumns() != inSizeY){
+                        if(img.getNumRows() != inRows
+                                || img.getNumColumns() != inColumns){
                             throw new ConfigurationException("Image file '" + file + "' dimensions do not match size of input layer.");
                         }
                         return img;

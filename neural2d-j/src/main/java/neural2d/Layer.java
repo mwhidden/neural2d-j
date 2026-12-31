@@ -58,11 +58,11 @@ public abstract class Layer implements NetElement
      * in the <i>previous</i> layer which lie in an ellipse or rectangle
      * centered on a neuron in the previous layer whose x,y location
      * matches the neuron in this layer, with a width of twice
-     * <code>getRadiusX</code>
+     * <code>getColumnRadius</code>
      */
-    public int getRadiusX()
+    public int getColumnRadius()
     {
-        return params.getRadiusX();
+        return params.getColumnRadius();
     }
 
     /**
@@ -70,15 +70,15 @@ public abstract class Layer implements NetElement
      * in the <i>previous</i> layer which lie in an ellipse or rectangle
      * centered on a neuron in the previous layer whose x,y location
      * matches the neuron in this layer, with a height of twice
-     * <code>getRadiusY</code>
+     * <code>getRowRadius</code>
      */
-    public int getRadiusY()
+    public int getRowRadius()
     {
-        return params.getRadiusY();
+        return params.getRowRadius();
     }
 
     /**
-     * If true, then <code>getRadiusX</code> and <code>getRadiusY</code>
+     * If true, then <code>getColumnRadius</code> and <code>getRowRadius</code>
      * specify the width and height of a rectangular region. If false,
      * they specify the width and height of an ellipse.
      * @return

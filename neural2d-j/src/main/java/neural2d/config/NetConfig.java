@@ -53,11 +53,10 @@ public class NetConfig extends XMLConfig
                 + "<!ATTLIST connectionWeight toColumn CDATA #REQUIRED>"
                 + "<!ATTLIST connectionWeight toLayer CDATA #REQUIRED>";
     private final static String trainingDTD =
-            "<!ELEMENT trainingParams ((eta|alpha|lambda|lamba|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing|maxPasses|testFraction|seed)*)>\n"
+            "<!ELEMENT trainingParams ((eta|alpha|lambda|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing|maxPasses|testFraction|seed)*)>\n"
                 + "<!ELEMENT eta (#PCDATA)>\n"
                 + "<!ELEMENT alpha (#PCDATA)>\n"
                 + "<!ELEMENT lambda (#PCDATA)>\n"
-                + "<!ELEMENT lamba (#PCDATA)>\n"
                 + "<!ELEMENT dynamicEta (#PCDATA)>\n"
                 + "<!ELEMENT errorThreshold (#PCDATA)>\n"
                 + "<!ELEMENT repeatSamples (#PCDATA)>\n"

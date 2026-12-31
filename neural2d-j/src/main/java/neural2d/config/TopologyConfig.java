@@ -47,7 +47,7 @@ public class TopologyConfig extends XMLConfig
             if(layer.getNumRows() <= 0 || layer.getNumColumns() <= 0){
                 throw new ConfigurationException("'" + layer.getLayerName() + "' layer must have a size greater than 0.");
             }
-            if(layer.getRadiusX() < 0 || layer.getRadiusY() < 0){
+            if(layer.getColumnRadius() < 0 || layer.getRowRadius() < 0){
                 throw new ConfigurationException("'" + layer.getLayerName() + "' layer may not have a negative radius.");
             }
         }
@@ -208,7 +208,7 @@ public class TopologyConfig extends XMLConfig
                     try {
                         twoNums = extractTwoNums(content);
                     } catch (NumberFormatException e){
-                        throw new ConfigurationException("Bad XxY format in config file. " + content);
+                        throw new ConfigurationException("Bad ROWSxCOLUMNS format in config file. " + content);
                     }
                     layerConfig.setSize(twoNums[0],twoNums[1]);
                     break;
@@ -227,7 +227,7 @@ public class TopologyConfig extends XMLConfig
                     try {
                         twoNums = extractTwoNums(content);
                     } catch (NumberFormatException e){
-                        throw new ConfigurationException("Bad XxY format in config file. " + content);
+                        throw new ConfigurationException("Bad ROWSxCOLUMNS format in config file. " + content);
                     }
                     layerConfig.setRadius(twoNums[0],twoNums[1]);
                     content = getAttribute(childNode, "rectangular");

@@ -94,7 +94,6 @@ public class TrainingParameters extends XMLConfig
                         }
                         break;
                     case "lambda":
-                    case "lamba": // Misspelling that older config files had to use
                         try {
                             lambda = Double.parseDouble(getNodeContent(node));
                         } catch (NumberFormatException e) {

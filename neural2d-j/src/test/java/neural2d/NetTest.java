@@ -213,13 +213,16 @@ public class NetTest
     @Test
     public void testRadius() throws Exception
     {
-        // The radius is columns x rows
+        // The radius is rows x columns, like sizes
         String input = layer("input", "i", "4x6", null, "");
         String output = layer("output", "o", "1x1", "a", "");
         Net net = create(net(input, layer("layer", "a", "4x6", "i", "<radius>0x0</radius>"), output, ""), null);
         assertEquals("2,5", sources(net, "a", 2, 5));
-        net = create(net(input, layer("layer", "a", "4x6", "i", "<radius rectangular=\"true\">2x1</radius>"), output, ""), null);
+        net = create(net(input, layer("layer", "a", "4x6", "i", "<radius rectangular=\"true\">1x2</radius>"), output, ""), null);
         assertEquals("0,3 0,4 0,5 1,3 1,4 1,5", sources(net, "a", 0, 5));
+        // An ellipse that is 2 rows high and 1 column wide in each direction
+        net = create(net(input, layer("layer", "a", "4x6", "i", "<radius>2x1</radius>"), output, ""), null);
+        assertEquals("0,3 1,3 2,2 2,3 2,4 3,3", sources(net, "a", 2, 3));
         net = create(net(input, layer("layer", "a", "4x6", "i", "<radius>1x1</radius>"), output, ""), null);
         assertEquals("1,2 2,1 2,2 2,3 3,2", sources(net, "a", 2, 2));
         // The ellipse stays centered on the neuron at the edge of the layer
@@ -294,6 +297,19 @@ public class NetTest
             fail("Expected a ConfigurationException");
         } catch (ConfigurationException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("single chain"));
+        }
+    }
+
+    @Test
+    public void testUnknownTrainingParameterIsRejected() throws Exception
+    {
+        try {
+            config(controlled("<lamba>1</lamba>"));
+            fail("Expected a ConfigurationException");
+        } catch (ConfigurationException e) {
+            // The parser lists the parameters that are allowed
+            String message = e.getCause().getCause().getMessage();
+            assertTrue(message, message.contains("trainingParams"));
         }
     }
 

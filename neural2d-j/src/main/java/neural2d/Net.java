@@ -235,8 +235,8 @@ public class Net implements NetElement
     // the location of the destination neuron is projected onto the neurons of the source
     // layer. A shape is defined by the radius parameters, and is considered to be either
     // rectangular or elliptical (depending on the value of projectRectangular below).
-    // A radius of 0,0 connects a single source neuron in the source layer to this
-    // destination neuron. E.g., a radius of 1,1, if projectRectangular is true, connects
+    // A radius of 0x0 (rows x columns) connects a single source neuron in the source layer to this
+    // destination neuron. E.g., a radius of 1x1, if projectRectangular is true, connects
     // nine neurons from the source layer in a 3x3 block to this destination neuron.
     //
     // Each Neuron object holds a container of Connection objects for all the source
@@ -276,10 +276,10 @@ public class Net implements NetElement
             xmin = lfromX - layerTo.getConvolveMatrix().getNumColumns() / 2;
             xmax = xmin + layerTo.getConvolveMatrix().getNumColumns() - 1;
         } else {
-            xmin = lfromX - layerTo.getRadiusX();
-            xmax = lfromX + layerTo.getRadiusX();
-            ymin = lfromY - layerTo.getRadiusY();
-            ymax = lfromY + layerTo.getRadiusY();
+            xmin = lfromX - layerTo.getColumnRadius();
+            xmax = lfromX + layerTo.getColumnRadius();
+            ymin = lfromY - layerTo.getRowRadius();
+            ymax = lfromY + layerTo.getRowRadius();
         }
 
         // The convolution matrix is positioned relative to the unclipped window:
@@ -314,7 +314,7 @@ public class Net implements NetElement
         for (int y = ymin; y <= ymax; ++y) {
             for (int x = xmin; x <= xmax; ++x) {
                 if (!layerTo.isConvolutionLayer() && !layerTo.isRectangular() && elliptDist(lfromX - x, lfromY - y,
-                                                      layerTo.getRadiusX(), layerTo.getRadiusY()) >= 1.0) {
+                                                      layerTo.getColumnRadius(), layerTo.getRowRadius()) >= 1.0) {
                     continue; // Skip this location, it's outside the ellipse
                 }
 
