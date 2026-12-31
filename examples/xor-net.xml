@@ -20,7 +20,7 @@
     </output>
   </topology>
   <trainingParams>
-    <eta>0.1</eta>
+    <eta>0.01</eta>
     <alpha>0.5</alpha>
     <dynamicEta>true</dynamicEta>
     <errorThreshold>0.001</errorThreshold>
