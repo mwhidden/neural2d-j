@@ -52,7 +52,10 @@ public class NetDisplay extends GLCanvas
         myUT.glutKeyboardFunc("keyboard");
     }
 
-    public void display()
+    // Synchronized because the animation thread calls this, while the window
+    // thread calls it and myReshape() when the window is resized. jGL fails, and
+    // stays broken, if one of them interrupts the other.
+    public synchronized void display()
     {
         myGL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT);
         myGL.glPushMatrix();
@@ -94,8 +97,9 @@ public class NetDisplay extends GLCanvas
         myUT.glutIdleFunc(null);
     }
 
-    public void myReshape(int w, int h)
+    public synchronized void myReshape(int w, int h)
     {
+        h = Math.max(1, h); // avoid dividing by 0
         myGL.glViewport(0, 0, w, h);
         myGL.glMatrixMode(GL.GL_PROJECTION);
         myGL.glLoadIdentity();
