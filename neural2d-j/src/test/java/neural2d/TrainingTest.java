@@ -520,6 +520,13 @@ public class TrainingTest
     }
 
     @Test
+    public void testDynamicEtaIsTheDefault() throws Exception
+    {
+        assertTrue(config(controlled("")).getTrainingConfig().isDynamicEta());
+        assertFalse(config(controlled("<dynamicEta>false</dynamicEta>")).getTrainingConfig().isDynamicEta());
+    }
+
+    @Test
     public void testSeedRepeatsRun() throws Exception
     {
         String params = "<maxPasses>20</maxPasses><testFraction>0.25</testFraction>";

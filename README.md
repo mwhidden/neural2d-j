@@ -44,4 +44,4 @@ The errors in the log don't include the `lambda` term, but `errorThreshold` appl
 * A `<convolve rows="3" cols="3">` layer applies a fixed matrix; its weights are not trained.
 * An `<input>` sample may be an image: `<img src="file:///path/to/image.bmp"/>` (uncompressed, 24 bits per pixel).
 * Training stops when the average error over all training samples is below `errorThreshold`. `validate` uses the same test.
-* If training stalls, lower `eta`: 0.01 is a good start, and layers with hundreds of neurons need less. Set `dynamicEta` to `true` to adjust it after each pass. The default is `false`.
+* If training stalls, lower `eta`: 0.01 is a good start, and layers with hundreds of neurons need less. After each pass, `eta` is raised if the error fell and lowered if it rose. Set `dynamicEta` to `false` to keep it fixed.

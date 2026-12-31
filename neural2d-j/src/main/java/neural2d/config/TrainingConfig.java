@@ -17,7 +17,7 @@ public class TrainingConfig extends XMLConfig
     // Training will pause when the recent average overall error falls below this threshold:
     private double errorThreshold;
     // eta is the network learning rate. It can be set to a constant value, somewhere
-    // in the range 0.0001 to 0.1. Optionally, set dynamicEtaAdjust to true to allow
+    // in the range 0.0001 to 0.1. Leave dynamicEta set to true to allow
     // the program to automatically adjust eta during learning for optimal learning.
     private double eta;                // Initial overall net learning rate, [0.0..1.0]
     private boolean dynamicEta;    // true enables automatic eta adjustment during training
@@ -59,7 +59,7 @@ public class TrainingConfig extends XMLConfig
     {
         errorThreshold = 0.01;
         eta = 0.01;                    // Initial overall net learning rate, [0.0..1.0]
-        dynamicEta = false;       // true enables automatic eta adjustment during training
+        dynamicEta = true;        // true enables automatic eta adjustment during training
         alpha = 0.0;                   // Momentum factor, multiplier of last deltaWeight, [0.0..1.0]
         lambda = 0.0;                  // Regularization parameter; disabled if 0.0
         projectRectangular = false;    // Use elliptical areas for sparse connections
