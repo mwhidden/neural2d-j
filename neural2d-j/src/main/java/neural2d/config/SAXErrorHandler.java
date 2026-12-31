@@ -11,10 +11,12 @@ import org.xml.sax.SAXParseException;
  *
  * <p>
  * Copyright (c) 2015 Michael C. Whidden
+ *
  * @author Michael C. Whidden
  */
 public class SAXErrorHandler implements ErrorHandler
 {
+
     SAXException exception = null;
     String warning = null;
 

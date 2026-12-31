@@ -9,9 +9,11 @@ import neural2d.config.SampleConfig;
 /**
  * <p>
  * Copyright (c) 2015 Michael C. Whidden
+ *
  * @author Michael C. Whidden
  */
-public class SampleSet {
+public class SampleSet
+{
 
     private List<Sample> samples = new ArrayList<>();
     private final List<Sample> testSamples = new ArrayList<>();
@@ -62,7 +64,7 @@ public class SampleSet {
     {
         samples.addAll(config.getSamples());
 
-        System.out.println(samples.size() + " samples initialized");
+        Neural2D.LOG.info(samples.size() + " samples initialized");
     }
 
     // Randomize the order of the samples container.
@@ -76,7 +78,7 @@ public class SampleSet {
     // be re-read and converted by whatever color conversion is in effect then.
     public void clearCache()
     {
-        for(Sample s: samples){
+        for (Sample s : samples) {
             s.clearCache();
         }
     }

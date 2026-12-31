@@ -1,0 +1,30 @@
+# Make-config for jGL
+
+# jGL 3D Graphics Library for Java
+# Version:  2.4
+# Copyright (C) 1996-2001  Robin Bing-Yu Chen
+
+### GLOBAL SETTING ###
+
+JAVAHOME = /usr
+JAVAC = $(JAVAHOME)/bin/javac
+JAVA = $(JAVAHOME)/bin/java
+JAVADOC = $(JAVAHOME)/bin/javadoc
+JAR = $(JAVAHOME)/bin/jar cvf
+HTMLCONV = $(JAVAHOME)/bin/HtmlConverter
+
+CLASSPATH =
+FLAGS = -O -g:none -deprecation -Xlint:unchecked
+# FLAGS =
+
+MAKE = /usr/bin/make
+CP = /bin/cp 
+MV = /bin/mv
+GZIP = /usr/bin/gzip
+TAR = /usr/bin/tar -zcvf
+ZIP = /usr/bin/zip -p -r
+# MKDIR = /usr/local/bin/mkdir
+# RMDIR = /usr/local/bin/rmdir
+RM = /bin/rm -fr
+
+### GLOBAL SETTING ###
