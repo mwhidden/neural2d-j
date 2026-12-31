@@ -47,9 +47,9 @@ On Windows, use `;` instead of `:`.
 
     java -cp $CP neural2d.Neural2D train <net> <samples> <trained net> [options]
 
-    java -cp $CP neural2d.Neural2D train examples/xor-net.xml examples/xor-samples.xml xor-trained.xml
+    java -cp $CP neural2d.Neural2D train examples/xor-net.xml examples/xor-samples.txt xor-trained.xml
 
-* The trained net is a copy of the net with its weights added.
+* The trained net is a copy of the net file with its weights added.
 * `--log <file>` (or `-l <file>`) writes the error after each pass to a CSV file.
 * `--force` (or `-f`) overwrites the output files if they exist.
 * `--seed <number>` (or `-s <number>`) makes the run repeatable.
@@ -57,15 +57,15 @@ On Windows, use `;` instead of `:`.
 
 ### Check a trained net
 
-    java -cp $CP neural2d.Neural2D validate xor-trained.xml examples/xor-samples.xml
+    java -cp $CP neural2d.Neural2D validate xor-trained.xml examples/xor-samples.txt
 
 This compares the outputs with the targets in the sample file. It succeeds if the average error is within the net's `errorThreshold`. The result is printed; the exit code doesn't show it.
 
 ### Use a trained net
 
-    java -cp $CP neural2d.Neural2D run xor-trained.xml examples/xor-samples.xml
+    java -cp $CP neural2d.Neural2D run xor-trained.xml examples/xor-samples.txt
 
-This prints the outputs for each sample. The samples don't need targets. Use `-` as the file name to read the samples from standard input.
+This prints the outputs for each sample. The samples don't need targets, so a line can be just `-1 1`. Use `-` as the file name to read the samples from standard input.
 
 ### Options for all modes
 
@@ -82,7 +82,7 @@ The program prints its results as log messages, on standard error. To save them,
 
 ## Input files
 
-There are complete examples in `examples/`. A net file has a `<topology>` with the layers, and `<trainingParams>`. A sample file has the sizes of the input and the target, and the samples. The [README](README.md) describes the details, and the [tutorial](TUTORIAL.md) shows how to use them.
+There are complete examples in `examples/`. A net file has a `<topology>` with the layers, and `<trainingParams>`. A sample file is plain text, with the inputs and targets of each sample. The [README](README.md) describes the details, and the [tutorial](TUTORIAL.md) shows how to use them.
 
 ## When something goes wrong
 
@@ -90,7 +90,7 @@ There are complete examples in `examples/`. A net file has a `<topology>` with t
 |---|---|
 | `Could not find or load main class neural2d.Neural2D` | Build first, and check that `$CP` is set in this terminal. |
 | `Output file for trained NOM exists` | Choose another name or add `--force`. "NOM" is the program's name for a net file. |
-| `Sample input size 1x2 does not match the size of the input layer, 2x1.` | Sizes are rows x columns, and must be the same in both files. |
+| `The sample at line 3 has 1 input values, but the net needs 2 (1x2).` | Check that line. If all samples are like that, the `<size>` of the input layer is wrong. Sizes are rows x columns. |
 | `Network topology has a cycle.` | The `<from>` elements must not lead from a layer back to itself. |
 | `Error threshold not reached within the allowed number of passes.` | Raise `maxPasses`, or see exercises 3 to 5 of the tutorial. |
 | `Training diverged.` | Use a smaller `eta`. |

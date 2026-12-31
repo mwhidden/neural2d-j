@@ -47,15 +47,8 @@ public class NetConfig extends XMLConfig
             + "<!ATTLIST output classifier (true|false) \"false\">\n"
             + "<!ELEMENT layer ((size|radius|from|channel|tf|convolve|name)*)>\n";
     private final static String weightsDTD = "<!ELEMENT weights ((layerWeights)*)>\n"
-            + "<!ELEMENT layerWeights ((neuronWeights)*)>\n"
-            + "<!ELEMENT neuronWeights ((connectionWeight)*)>\n"
-            + "<!ELEMENT connectionWeight (#PCDATA)>\n"
-            + "<!ATTLIST layerWeights name CDATA #REQUIRED>"
-            + "<!ATTLIST neuronWeights column CDATA #REQUIRED>"
-            + "<!ATTLIST neuronWeights row CDATA #REQUIRED>"
-            + "<!ATTLIST connectionWeight toRow CDATA #REQUIRED>"
-            + "<!ATTLIST connectionWeight toColumn CDATA #REQUIRED>"
-            + "<!ATTLIST connectionWeight toLayer CDATA #REQUIRED>";
+            + "<!ELEMENT layerWeights (#PCDATA)>\n"
+            + "<!ATTLIST layerWeights name CDATA #REQUIRED>\n";
     private final static String trainingDTD =
             "<!ELEMENT trainingParams ((eta|alpha|lambda|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing|maxPasses|testFraction|seed)*)>\n"
             + "<!ELEMENT eta (#PCDATA)>\n"
@@ -159,10 +152,7 @@ public class NetConfig extends XMLConfig
     public void writeTrainedNOM(Net net, File outputFile) throws ConfigurationException
     {
         Document weightDocument, nomDocument;
-        WeightsConfig.SaveWeightConfigVisitor v
-                = new WeightsConfig.SaveWeightConfigVisitor();
-        net.accept(v);
-        weightDocument = v.getDocument();
+        weightDocument = WeightsConfig.createDocument(net);
 
         nomDocument = createDocument("net");
         Node newTopo = nomDocument.importNode(topologyElement, true);

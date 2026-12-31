@@ -12,7 +12,6 @@ import neural2d.config.ConfigurationException;
 import neural2d.config.LayerConfig;
 import neural2d.config.NetConfig;
 import neural2d.config.TopologyConfig;
-import neural2d.config.WeightsConfig;
 import neural2d.display.OutputFunctionDisplay;
 
 /**
@@ -140,11 +139,7 @@ public class Net implements NetElement
                 + " connections per neuron on average.");
         if (config.isTrained()) {
             Neural2D.LOG.info("Network is trained. Loading weights.");
-            try {
-                accept(new LoadWeightConfigVisitor(config.getWeightsConfig()));
-            } catch (IllegalArgumentException e) {
-                throw new ConfigurationException("The weights do not match the topology.", e);
-            }
+            config.getWeightsConfig().applyTo(this);
         }
         if (Neural2D.LOG.isLoggable(Level.FINE)) {
             debugShowNet(true);
@@ -382,6 +377,15 @@ public class Net implements NetElement
             layers.get(1).getNumColumns()};
     }
 
+    /**
+     * @return the number of rows and columns of the output layer
+     */
+    public int[] getOutputSize()
+    {
+        Layer output = layers.get(layers.size() - 1);
+        return new int[]{output.getNumRows(), output.getNumColumns()};
+    }
+
     private Layer findLayerByName(String layerName)
     {
         for (Layer layer : layers) {
@@ -560,33 +564,6 @@ public class Net implements NetElement
             layer.executeCommand(layer.getFeedForwardCommand(inputs));
 
             // no need to visit neurons
-            return false;
-        }
-    }
-
-    private static class LoadWeightConfigVisitor extends NetElementVisitor
-    {
-
-        private final WeightsConfig cfg;
-
-        public LoadWeightConfigVisitor(WeightsConfig cfg)
-        {
-            this.cfg = cfg;
-        }
-
-        @Override
-        public boolean visit(Connection conn)
-        {
-            Neuron fromNeuron, toNeuron;
-            fromNeuron = conn.getFromNeuron();
-            toNeuron = conn.getToNeuron();
-
-            conn.setWeight(cfg.getWeight(fromNeuron.getLayer().getName(),
-                    fromNeuron.getRow(),
-                    fromNeuron.getColumn(),
-                    toNeuron.getLayer().getName(),
-                    toNeuron.getRow(),
-                    toNeuron.getColumn()));
             return false;
         }
     }

@@ -2,6 +2,7 @@ package neural2d;
 
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
@@ -95,6 +96,12 @@ public abstract class NeuronImpl implements Neuron
     public void accept(NetElementVisitor v)
     {
         acceptForward(v);
+    }
+
+    @Override
+    public List<Connection> getBackConnections()
+    {
+        return Collections.unmodifiableList(backConnections);
     }
 
     /**

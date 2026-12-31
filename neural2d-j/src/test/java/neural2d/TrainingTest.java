@@ -16,6 +16,7 @@ import neural2d.config.SampleConfig;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import org.junit.After;
@@ -51,12 +52,7 @@ public class TrainingTest
         SAMPLES.clear();
     }
 
-    private static final String XOR = "<sampleSet><inputSize>1x2</inputSize><targetSize>1x1</targetSize><samples>"
-            + "<sample><input>-1 -1</input><target>-1</target></sample>"
-            + "<sample><input>-1 1</input><target>1</target></sample>"
-            + "<sample><input>1 -1</input><target>1</target></sample>"
-            + "<sample><input>1 1</input><target>-1</target></sample>"
-            + "</samples></sampleSet>";
+    private static final String XOR = "# XOR\n-1 -1 | -1\n-1 1 | 1\n1 -1 | 1\n1 1 | -1\n";
 
     private static String layer(String tag, String name, String size, String from, String extra)
     {
@@ -127,7 +123,7 @@ public class TrainingTest
         }
         if(samples != null){
             samples(net).loadSamples(SampleConfig.parseConfig(
-                    new ByteArrayInputStream(samples.getBytes("UTF-8")), true));
+                    new ByteArrayInputStream(samples.getBytes("UTF-8")), net, true));
         }
         return net;
     }
@@ -422,7 +418,8 @@ public class TrainingTest
     public void testSampleSizeMismatch() throws Exception
     {
         Net net = create(net(layer("input", "i", "2x1", null, ""), "",
-                layer("output", "o", "1x1", "i", ""), ""), XOR);
+                layer("output", "o", "1x1", "i", ""), ""), null);
+        samples(net).getSamples().add(Sample.createSample(new Matrix(1, 2), null));
         try {
             net.run(samples(net));
             fail("Expected a SampleException");
@@ -446,15 +443,14 @@ public class TrainingTest
             try (OutputStream os = new FileOutputStream(f)) {
                 os.write(bmp);
             }
-            String xml = "<sampleSet><inputSize>2x3</inputSize><samples><sample><input><img src=\""
-                    + f.toURI().toURL() + "\"/></input></sample></samples></sampleSet>";
+            String text = "image: " + f.getPath();
             double[][] expected = {{255, 0, 0, 0}, {0, 0, 128, 0}, {0, 0, 0, 200},
                 {0.3 * 255, 0, 0.6 * 128, 0.1 * 200}};
             for(ColorChannel ch: ColorChannel.values()){
                 Net net = create(net(layer("input", "i", "2x3", null, "<channel>" + ch + "</channel>"), "",
                         layer("output", "o", "1x1", "i", ""), ""), null);
                 samples(net).loadSamples(SampleConfig.parseConfig(
-                        new ByteArrayInputStream(xml.getBytes("UTF-8")), false));
+                        new ByteArrayInputStream(text.getBytes("UTF-8")), net, false));
                 net.run(samples(net));
                 Layer in = layer(net, "i");
                 double[] e = expected[ch.ordinal()];
@@ -479,7 +475,7 @@ public class TrainingTest
     private static List<PassResult> train(Net net, TrainingResult expected) throws Exception
     {
         samples(net).loadSamples(SampleConfig.parseConfig(
-                new ByteArrayInputStream(XOR.getBytes("UTF-8")), true));
+                new ByteArrayInputStream(XOR.getBytes("UTF-8")), net, true));
         final List<PassResult> log = new ArrayList<>();
         assertEquals(expected, net.train(samples(net), null, new PassResult.Listener()
         {
@@ -577,7 +573,7 @@ public class TrainingTest
     {
         final Net net = new Net(config(controlled("<seed>1</seed><errorThreshold>0</errorThreshold>")));
         samples(net).loadSamples(SampleConfig.parseConfig(
-                new ByteArrayInputStream(XOR.getBytes("UTF-8")), true));
+                new ByteArrayInputStream(XOR.getBytes("UTF-8")), net, true));
         assertEquals(TrainingResult.STOPPED, net.train(samples(net), null, new PassResult.Listener()
         {
             @Override
@@ -590,6 +586,154 @@ public class TrainingTest
         }));
         assertNotNull(net.getBestPass());
         assertEquals(net.getBestPass().trainError, averageError(net), 1e-12);
+    }
+
+    // Loads samples for a net with 2x3 inputs and 1x2 outputs
+    private static List<Sample> parse(String text, boolean needsTargets) throws Exception
+    {
+        Net net = create(net(layer("input", "i", "2x3", null, ""), "",
+                layer("output", "o", "1x2", "i", ""), ""), null);
+        return SampleConfig.parseConfig(new ByteArrayInputStream(text.getBytes("UTF-8")), net, needsTargets).getSamples();
+    }
+
+    private static void assertBadSamples(String text, String message) throws Exception
+    {
+        try {
+            parse(text, true);
+            fail("Expected a ConfigurationException: " + message);
+        } catch (ConfigurationException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains(message));
+        }
+    }
+
+    private static String toString(Matrix m)
+    {
+        StringBuilder buff = new StringBuilder();
+        for(int r = 0; m != null && r < m.getNumRows(); r++){
+            for(int c = 0; c < m.getNumColumns(); c++){
+                buff.append((int)m.get(r, c));
+            }
+            buff.append('/');
+        }
+        return buff.toString();
+    }
+
+    @Test
+    public void testSampleLayouts() throws Exception
+    {
+        String[] layouts = {
+            "1 2 3 4 5 6 | 7 8\n6 5 4 3 2 1 | 0 9",
+            "\uFEFF# x\r\n\r\n1 2 3\r\n4 5 6 | 7 8\r\n6 5 4\r\n3 2 1 | 0 9\r\n\r\n",
+            "1,2,3,4,5,6,|,7,8\n6,5,4,3,2,1,|,0,9\n",
+            "1 2 3 # row\n# between\n4 5 6\n| 7 8\n\n\n  6\t5 4\n3 2 1\n|\n0\n9\n",
+            "1 2 3 4 5 6|7 8\n6 5 4 3 2 1|0 9"};
+        for(String layout: layouts){
+            List<Sample> samples = parse(layout, true);
+            assertEquals(layout, 2, samples.size());
+            assertEquals("123/456/", toString(samples.get(0).getData()));
+            assertEquals("78/", toString(samples.get(0).getTargetVals()));
+            assertEquals("654/321/", toString(samples.get(1).getData()));
+            assertEquals("09/", toString(samples.get(1).getTargetVals()));
+        }
+        // Without targets
+        List<Sample> samples = parse("1 2 3\n4 5 6\n6 5 4\n3 2 1\n1 2 3 4 5 6 | 7 8\n", false);
+        assertEquals(3, samples.size());
+        assertEquals("654/321/", toString(samples.get(1).getData()));
+        assertNull(samples.get(1).getTargetVals());
+        assertEquals("78/", toString(samples.get(2).getTargetVals()));
+    }
+
+    @Test
+    public void testBadSamplesAreRejected() throws Exception
+    {
+        String good = "1 2 3 4 5 6 | 7 8\n";
+        assertBadSamples("# nothing\n", "no samples");
+        assertBadSamples(good + "1 2 3 4 5 | 7 8\n" + good, "line 2 has 5 input values, but the net needs 6 (2x3)");
+        assertBadSamples(good + "1 2 3 4 5 6 7 | 7 8\n", "line 2 has 7 input values");
+        assertBadSamples(good + "1 2 3 4 5 6 | 7\n" + good, "line 2 has 1 target values");
+        assertBadSamples(good + "1 2 3 4 5 6 | 7 8 9\n" + good, "line 2 has 3 target values");
+        assertBadSamples(good + "1 2 3 4 5 6 |\n" + good, "line 2 has 0 target values");
+        assertBadSamples(good + "1 2 3 4 5 6\n" + good, "line 2 has no target values");
+        assertBadSamples(good + "| 7 8\n", "line 2 has 0 input values");
+        assertBadSamples("1 2 3\n4 5\n| 7 8\n", "Line 2 has 2 input values, but a row of the 2x3 layer has 3");
+        assertBadSamples("1 2\n3 4\n5 6\n| 7 8\n", "Line 1 has 2 input values");
+        assertBadSamples("1 2 3\n\n4 5 6 | 7 8\n", "line 1 has 3 input values");
+        assertBadSamples("1 2 3 4 5 six | 7 8\n", "Line 1: 'six' is not a number");
+        assertBadSamples("1 2 3 4 5 NaN | 7 8\n", "Line 1: 'NaN' is not a number");
+        assertBadSamples("1 2 3 4 5 6 | 7 | 8\n", "'|' is not a number");
+        assertBadSamples("<sampleSet>\n", "not XML");
+        assertBadSamples("image: nowhere.bmp | 7 8\n", "Line 1: image 'nowhere.bmp' could not be loaded");
+    }
+
+    // Layers with a radius, two sources and a convolution. The output layer sees all of c, and i.
+    private static String weightsNet(String weights)
+    {
+        return net(layer("input", "i", "3x4", null, ""),
+                layer("layer", "a", "3x4", "i", "<radius>1x1</radius>")
+                + layer("layer", "c", "3x4", "a", "<convolve rows=\"1\" cols=\"2\">1 2</convolve>"),
+                layer("output", "o", "2x1", "c", "<from>i</from>"), "").replace("</net>", weights + "</net>");
+    }
+
+    @Test
+    public void testSaveAndLoadWeights() throws Exception
+    {
+        Net net = create(weightsNet(""), null);
+        File f = File.createTempFile("trained", ".xml");
+        try {
+            config(weightsNet("")).writeTrainedNOM(net, f);
+            Net loaded = new Net(NetConfig.parseConfig(f));
+            List<Connection> expected = connections(net), actual = connections(loaded);
+            assertEquals(expected.size(), actual.size());
+            for(int i = 0; i < expected.size(); i++){
+                assertEquals(expected.get(i).getWeight(), actual.get(i).getWeight(), 0.0);
+            }
+            String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8");
+            assertTrue(text, text.contains("(2,3):"));
+            assertTrue(text, text.contains("c(2,3)"));
+            assertFalse(text, text.contains("name=\"c\""));
+        } finally {
+            f.delete();
+        }
+    }
+
+    @Test
+    public void testOrderOfWeights() throws Exception
+    {
+        Net net = new Net(config(net(IN, layer("layer", "a", "1x2", "i", ""), layer("output", "o", "1x1", "a", "<from>i</from>"), "")
+                .replace("</net>", "<weights><layerWeights name=\"a\"># bias\n 1 2 3\n\n(0,1): 4 5 6 # last</layerWeights>"
+                + "<layerWeights name=\"o\">10 20 30 40 50</layerWeights></weights></net>")));
+        StringBuilder found = new StringBuilder();
+        for(Connection c: connections(net)){
+            Neuron from = c.getFromNeuron(), to = c.getToNeuron();
+            boolean bias = from.getLayer().getLayerType() == LayerType.BIAS;
+            found.append(bias ? "b" : from.getLayer().getName() + from.getColumn())
+                    .append(to.getLayer().getName()).append(to.getColumn())
+                    .append('=').append((int)c.getWeight()).append(' ');
+        }
+        assertEquals("ba0=1 ba1=4 bo0=10 i0a0=2 i0a1=5 i0o0=40 i1a0=3 i1a1=6 i1o0=50 a0o0=20 a1o0=30",
+                found.toString().trim());
+    }
+
+    @Test
+    public void testBadWeightsAreRejected() throws Exception
+    {
+        String a = "<layerWeights name=\"a\">1 2 3\n4 5 6</layerWeights>", o = "<layerWeights name=\"o\">1 2 3</layerWeights>";
+        String[][] cases = {
+            {a, "no weights for layer 'o'"},
+            {a + o + o.replace("\"o\"", "\"x\""), "[x]"},
+            {a + o.replace("1 2 3", "1 2 3\n4 5 6"), "'o' has 1 neurons, but there are 2 lines"},
+            {a.replace("4 5 6", "4 5") + o, "layer 'a', neuron (0,1): there are 2 weights, but the neuron has 3"},
+            {a.replace("4 5 6", "(0,0): 4 5 6") + o, "neuron (0,1): the line is labelled (0,0)"},
+            {a.replace("4 5 6", "4 five 6") + o, "neuron (0,1): 'five' is not a number"}};
+        for(String[] c: cases){
+            try {
+                new Net(config(net(IN, layer("layer", "a", "1x2", "i", ""), layer("output", "o", "1x1", "a", ""), "")
+                        .replace("</net>", "<weights>" + c[0] + "</weights></net>")));
+                fail("Expected a ConfigurationException: " + c[1]);
+            } catch (ConfigurationException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains(c[1]));
+            }
+        }
     }
 
     @Test

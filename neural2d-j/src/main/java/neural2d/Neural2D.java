@@ -364,9 +364,9 @@ public class Neural2D
     {
         boolean needsTargets = mode != Mode.RUN;
         if (inputFile.getPath().equals("-")) {
-            return SampleConfig.parseConfig(System.in, needsTargets);
+            return SampleConfig.parseConfig(System.in, myNet, needsTargets);
         }
-        return SampleConfig.parseConfig(inputFile, needsTargets);
+        return SampleConfig.parseConfig(inputFile, myNet, needsTargets);
     }
 
     private enum Mode

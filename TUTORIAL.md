@@ -5,7 +5,7 @@ You'll train a tiny net, work out by hand what it does, and then break it in ins
 Run all commands from the top directory of the project. Make a place to experiment (git ignores it), and a shortcut:
 
     mkdir -p play
-    cp examples/*.xml play/
+    cp examples/* play/
     n2d() { java -cp neural2d-j/target/neural2d-j-0.1.0.1-SNAPSHOT.jar:jgl/target/jgl-2.4b4.jar neural2d.Neural2D "$@"; }
 
 The results in this tutorial were measured with this program, but yours may differ a little.
@@ -14,7 +14,7 @@ The results in this tutorial were measured with this program, but yours may diff
 
 ### The problem
 
-The net has to learn XOR: are two inputs different? We use 1 for true and -1 for false. Look at `play/xor-samples.xml`. It has every case, with the output we want:
+The net has to learn XOR: are two inputs different? We use 1 for true and -1 for false. Look at `play/xor-samples.txt`. It has a line for every case: the two inputs, a bar, and the output we want (the *target*).
 
 | Input 1 | Input 2 | Target |
 |---|---|---|
@@ -32,7 +32,7 @@ Look at `play/xor-net.xml`. It describes three layers of neurons: 2 inputs, 4 hi
 
 ### Train it
 
-    n2d train play/xor-net.xml play/xor-samples.xml play/xor-trained.xml --log play/xor.csv
+    n2d train play/xor-net.xml play/xor-samples.txt play/xor-trained.xml --log play/xor.csv
 
 It should end with something like this, between lines with the date and time:
 
@@ -44,13 +44,13 @@ A *pass* is one trip through all samples. After each sample, the net changed its
 
 Now see what it answers:
 
-    n2d run play/xor-trained.xml play/xor-samples.xml
+    n2d run play/xor-trained.xml play/xor-samples.txt
 
 The outputs are near the targets, but not equal: about -0.98 instead of -1. Training stopped when the average error was below `errorThreshold`.
 
 ### Look inside
 
-Everything the net learned is in `play/xor-trained.xml`, under `<weights>`. There are nine numbers. Rounded, they are:
+Everything the net learned is in `play/xor-trained.xml`, under `<weights>`. There are nine numbers, in the same layout as these tables. Rounded, they are:
 
 | To | bias | from input 1 | from input 2 |
 |---|---|---|---|
@@ -82,8 +82,8 @@ With another seed, the net may find another solution.
 
 If you have a screen, look at the net itself, and then at its answers (press Enter in the terminal to go on):
 
-    n2d run play/xor-trained.xml play/xor-samples.xml --model
-    n2d run play/xor-trained.xml play/xor-samples.xml --plot
+    n2d run play/xor-trained.xml play/xor-samples.txt --model
+    n2d run play/xor-trained.xml play/xor-samples.txt --plot
 
 The plot shows the output as the height, for all inputs from -1 to 1. The net only saw the four corners. It made up everything in between. Add `--plot` when you train to see the surface bend into shape.
 
@@ -105,7 +105,7 @@ Open `play/xor.csv` in a spreadsheet and plot `train_error` against `pass`. Is p
 For each exercise, start with a fresh copy, and predict the result before you train:
 
     cp examples/xor-net.xml play/net.xml
-    n2d train play/net.xml play/xor-samples.xml play/out.xml --log play/log.csv --force
+    n2d train play/net.xml play/xor-samples.txt play/out.xml --log play/log.csv --force
 
 Set `maxPasses` to 3000, so that failures don't take long. One run can be lucky, so repeat it with other seeds.
 
@@ -170,9 +170,9 @@ The others do bend. With 5 seeds each, `gaussian` solved all 5, in 274 to 355 pa
 
 XOR has only four cases, and the net saw them all. The point of a net is to handle cases it has *never* seen.
 
-`play/noisy-digits-samples.xml` has 200 images of digits, 7 rows by 5 columns. Each pixel had a 12% chance of being flipped. The net has 10 outputs, one per digit, and the largest one is its answer.
+`play/noisy-digits-samples.txt` has 200 images of digits, 7 rows by 5 columns. Look at a few. Each pixel had a 12% chance of being flipped. The net has 10 outputs, one per digit, and the largest one is its answer.
 
-    n2d train play/noisy-digits-net.xml play/noisy-digits-samples.xml play/noisy-trained.xml --log play/noisy.csv --force
+    n2d train play/noisy-digits-net.xml play/noisy-digits-samples.txt play/noisy-trained.xml --log play/noisy.csv --force
 
 `testFraction` holds back a quarter of the samples. The net never trains with them, so they are a fair exam. Plot `train_error` and `test_error` against `pass` in one chart.
 
@@ -218,7 +218,7 @@ Not every technique helps with every problem. That's why you measure on held-bac
 
 ## Part 4: Projects
 
-**Exercise 10: Teach it a letter.** Draw the letter A in 7 rows of 5 pixels, and add it to `play/digits-samples.xml`. You'll need an 11th output, so change the target size and *all* targets in the samples, and the output size in `play/digits-net.xml`. Then remove some pixels from a digit, and use `run` to see what the net makes of it.
+**Exercise 10: Teach it a letter.** Draw the letter A in 7 rows of 5 pixels, and add it to `play/digits-samples.txt`. You'll need an 11th output, so add a target to *all* samples, and change the output size in `play/digits-net.xml`. Then remove some pixels from a digit, and use `run` to see what the net makes of it.
 
 **Exercise 11: A filter made by hand.** Add a layer to a digits net that detects vertical lines, between the input and the hidden layer:
 
@@ -235,14 +235,14 @@ Not every technique helps with every problem. That's why you measure on held-bac
 
 Change the hidden layer's `<from>` to `edges`. Each neuron in `edges` applies the same nine weights to its own 3x3 patch, and training doesn't change them. Use `--model` to check that the layers are connected as you intended. Which digits would be hard to tell apart with only this filter? Check your guess.
 
-**Exercise 12: Your own problem.** Pick something with a few numbers as input and an answer you can check, such as whether a point lies inside a circle. Scale the inputs to about -1 to 1. Make a few hundred samples, hold back a quarter, and find the smallest net that does well.
+**Exercise 12: Your own problem.** Pick something with a few numbers as input and an answer you can check, such as whether a point lies inside a circle. Scale the inputs to about -1 to 1. Make a few hundred samples, one per line (a spreadsheet can write them if you save the bar as a column of its own), hold back a quarter, and find the smallest net that does well.
 
 ## Words to know
 
 | Word | Meaning | In the program |
 |---|---|---|
-| Weight | How strongly one neuron affects another | `<connectionWeight>` |
-| Bias | A constant added to a neuron's sum | the layer named `$$bias` |
+| Weight | How strongly one neuron affects another | a number in `<layerWeights>` |
+| Bias | A constant added to a neuron's sum | the first number of each line in `<layerWeights>` |
 | Transfer function | Bends the sum into the output | `<tf>` |
 | Gradient | How the error reacts to a small change | `calcGradient` |
 | Learning rate | Size of the steps | `eta` |

@@ -1,190 +1,287 @@
 package neural2d.config;
 
+import java.io.BufferedReader;
 import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.MalformedURLException;
+import java.io.InputStreamReader;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import neural2d.Matrix;
-import static neural2d.Neural2D.LOG;
+import neural2d.Net;
 import neural2d.Sample;
 import neural2d.Sample.ImageData;
-import org.w3c.dom.Document;
-import org.w3c.dom.Node;
 
 /**
+ * Reads samples from a plain text file:
+ * <pre>
+ * # Two inputs, one target
+ * -1 -1 | -1
+ * -1  1 |  1
+ * </pre>
+ * A sample has the input values, a bar, and the target values. The bar and the
+ * targets are optional when running a net. The net determines how many values
+ * there must be.
  * <p>
- *
+ * Each sample starts on a new line. It may continue on the next lines, but not
+ * after a blank line. If a layer has several rows and columns, its values are
+ * either on one line, or on one line per row.
  * <p>
+ * Instead of values, the input may be <code>image: path</code>. The path is
+ * relative to the sample file, and it may be a URL.
+ * <p>
+ * Values are separated by spaces, tabs or commas. A # starts a comment.
  *
  * <p>
  * Copyright (c) 2015 Michael C. Whidden
  *
  * @author Michael C. Whidden
  */
-public class SampleConfig extends XMLConfig
+public class SampleConfig
 {
-    int inRows, inColumns, outRows, outColumns;
-    List<Sample> samples = new ArrayList<>();
-    private final static String dtd = "<?xml version=\"1.0\"?>\n"
-            + "<!DOCTYPE sampleSet [\n"
-            + "<!ELEMENT sampleSet ((inputSize|targetSize?|samples)*)>\n"
-            + "<!ELEMENT samples ((sample)*)>\n"
-            + "<!ELEMENT sample ((input,target?)|(target,input))>\n"
-            + "<!ELEMENT input (#PCDATA|img)*>\n"
-            + "<!ELEMENT img EMPTY>\n"
-            + "<!ATTLIST img src CDATA #REQUIRED>\n"
-            + "<!ELEMENT target (#PCDATA)>\n"
-            + "<!ELEMENT inputSize (#PCDATA)>\n"
-            + "<!ELEMENT targetSize (#PCDATA)>\n"
-            + "]>\n";
+    private static final String IMAGE = "image:";
+    private static final Pattern COMMENT = Pattern.compile("(^|\\s)#.*");
+    private static final Pattern SEPARATOR = Pattern.compile("[\\s,]+");
+    // At least two letters, because C: is a drive
+    private static final Pattern URL_PREFIX = Pattern.compile("[A-Za-z]{2,}:.*");
 
-    public static SampleConfig parseConfig(String configFilename, boolean needsTargets) throws ConfigurationException
+    private final List<Sample> samples = new ArrayList<>();
+    private final int[] inputSize, targetSize;
+    private final boolean needsTargets;
+    private final File directory; // that image paths are relative to
+
+    /**
+     * @param f
+     * @param net that the samples are for
+     * @param needsTargets if true, each sample must have target values.
+     * @return
+     * @throws ConfigurationException
+     */
+    public static SampleConfig parseConfig(File f, Net net, boolean needsTargets) throws ConfigurationException
     {
-        return parseConfig(new File(configFilename), needsTargets);
+        try (InputStream is = new FileInputStream(f)) {
+            return new SampleConfig(is, f.getAbsoluteFile().getParentFile(), net, needsTargets);
+        } catch (IOException e) {
+            throw new ConfigurationException("Could not read sample file '" + f.getPath() + "'.", e);
+        } catch (ConfigurationException e) {
+            throw new ConfigurationException("Error in sample file '" + f.getPath() + "'. " + e.getMessage(), e);
+        }
     }
 
-    public static SampleConfig parseConfig(File f, boolean needsTargets) throws ConfigurationException
+    public static SampleConfig parseConfig(InputStream is, Net net, boolean needsTargets) throws ConfigurationException
     {
-        Document dom = getDocument(f, dtd);
-
-        return new SampleConfig(dom.getDocumentElement(), needsTargets);
+        try {
+            return new SampleConfig(is, null, net, needsTargets);
+        } catch (IOException e) {
+            throw new ConfigurationException("Could not read the samples.", e);
+        }
     }
 
-    public static SampleConfig parseConfig(InputStream is, boolean needsTargets) throws ConfigurationException
+    private SampleConfig(InputStream is, File directory, Net net, boolean needsTargets)
+            throws ConfigurationException, IOException
     {
-        Document dom = getDocument(is, dtd);
+        this.directory = directory;
+        this.inputSize = net.getInputSize();
+        this.targetSize = net.getOutputSize();
+        this.needsTargets = needsTargets;
 
-        return new SampleConfig(dom.getDocumentElement(), needsTargets);
-    }
-
-    private SampleConfig(Node parentNode, boolean needsTargets) throws ConfigurationException
-    {
-        List<Node> samplesNodes = new ArrayList<>();
-        for (Node node : getChildElements(parentNode)) {
-            String content;
-            int twoNums[];
-            switch (node.getNodeName()) {
-                case "inputSize":
-                case "targetSize":
-                    boolean input = node.getNodeName().charAt(0) == 'i';
-                    content = getNodeContent(node);
-                    try {
-                        twoNums = extractTwoNums(content);
-                    } catch (NumberFormatException e) {
-                        throw new ConfigurationException("Bad ROWSxCOLUMNS format in config file. " + content);
-                    }
-                    if (input) {
-                        inRows = twoNums[0];
-                        inColumns = twoNums[1];
-                    } else {
-                        outRows = twoNums[0];
-                        outColumns = twoNums[1];
-                    }
-                    break;
-                case "samples":
-                    samplesNodes.add(node);
-                    break;
-                default:
-                    // Ignore unknown tags
-                    LOG.warning("Unknown tag " + node.getNodeName()
-                            + " ignored in input file.");
+        BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+        PartialSample current = null;
+        String line;
+        for (int lineNum = 1; (line = reader.readLine()) != null; lineNum++) {
+            if (lineNum == 1 && line.startsWith("\uFEFF")) {
+                line = line.substring(1); // Some editors mark UTF-8 files like this
+            }
+            boolean blank = line.trim().isEmpty();
+            line = COMMENT.matcher(line).replaceFirst("").trim();
+            if (line.isEmpty() && !blank) {
+                continue; // just a comment
+            }
+            if (current != null && (blank || current.endsBefore(line))) {
+                samples.add(current.finish());
+                current = null;
+            }
+            if (!blank) {
+                if (current == null) {
+                    current = new PartialSample(lineNum);
+                }
+                current.addLine(line, lineNum);
             }
         }
-        if (samplesNodes.isEmpty()) {
-            throw new ConfigurationException("Input file has no sample data.");
+        if (current != null) {
+            samples.add(current.finish());
         }
-        // in and out sizes will be valid at this point
-        for (Node node : samplesNodes) {
-            parseSamples(node);
-        }
-
-        for (Sample sample : samples) {
-            if (sample.getTargetVals() == null && needsTargets) {
-                throw new ConfigurationException("All samples must have target values in training and validation modes).");
-            }
+        if (samples.isEmpty()) {
+            throw new ConfigurationException("There are no samples.");
         }
     }
 
-    private void parseSamples(Node parentNode) throws ConfigurationException
+    public List<Sample> getSamples()
     {
-        for (Node node : getChildElements(parentNode)) {
-            switch (node.getNodeName()) {
-                case "sample":
-                    parseSample(node);
-                    break;
-                default:
-                    // Ignore unknown tags
-                    LOG.warning("Unknown tag " + node.getNodeName()
-                            + " ignored in input file.");
+        return samples;
+    }
+
+    // A sample that we may not have seen all lines of yet
+    private class PartialSample
+    {
+        private final int firstLine;
+        private final Values input = new Values("input", inputSize);
+        private Values targets = null;
+        private ImageData image = null;
+
+        PartialSample(int firstLine)
+        {
+            this.firstLine = firstLine;
+        }
+
+        // Does the line belong to the next sample?
+        boolean endsBefore(String line)
+        {
+            if (targets != null) {
+                return targets.isFull() || line.contains("|");
             }
+            return (image != null || input.isFull()) && !line.startsWith("|");
+        }
+
+        void addLine(String line, int lineNum) throws ConfigurationException
+        {
+            if (line.startsWith("<")) {
+                throw new ConfigurationException("Line " + lineNum
+                        + ": samples must be plain text, such as '0 1 | 1', not XML.");
+            }
+            if (targets != null) {
+                targets.addLine(line, lineNum);
+                return;
+            }
+            int bar = line.indexOf('|');
+            String first = (bar < 0 ? line : line.substring(0, bar)).trim();
+            if (first.startsWith(IMAGE)) {
+                if (!input.isEmpty()) {
+                    throw new ConfigurationException("Line " + lineNum
+                            + ": a sample can't have both input values and an image.");
+                }
+                image = loadImage(first.substring(IMAGE.length()).trim(), lineNum);
+            } else {
+                input.addLine(first, lineNum);
+            }
+            if (bar >= 0) {
+                targets = new Values("target", targetSize);
+                targets.addLine(line.substring(bar + 1).trim(), lineNum);
+            }
+        }
+
+        Sample finish() throws ConfigurationException
+        {
+            Matrix inputMatrix = image != null ? null : input.toMatrix(firstLine);
+            if (targets == null && needsTargets) {
+                throw new ConfigurationException("The sample at line " + firstLine
+                        + " has no target values. Put them after a '|'.");
+            }
+            Matrix targetMatrix = targets == null ? null : targets.toMatrix(firstLine);
+            return image != null ? Sample.createSample(image, targetMatrix)
+                    : Sample.createSample(inputMatrix, targetMatrix);
         }
     }
 
-    private void parseSample(Node parentNode) throws ConfigurationException
+    // The input or target values of a sample
+    private static class Values
     {
-        Matrix in = null, out = null;
-        ImageData img = null;
-        for (Node node : getChildElements(parentNode)) {
-            switch (node.getNodeName()) {
-                case "input":
-                    img = parseImage(node);
+        private final String what;
+        private final int rows, columns;
+        private final List<Double> values = new ArrayList<>();
+        private int numLines = 0;
+        private String badLine = null; // describes the first line that isn't a row
 
-                    if (img == null) {
-                        in = new Matrix(inRows, inColumns);
-                        in.load(MatrixConfig.parse(getNodeContent(node), inRows, inColumns));
-                    }
-                    break;
-                case "target":
-                    out = new Matrix(outRows, outColumns);
-                    out.load(MatrixConfig.parse(getNodeContent(node), outRows, outColumns));
-                    break;
-                default:
-                    // Ignore unknown tags
-                    LOG.warning("Unknown tag " + node.getNodeName()
-                            + " ignored in input file.");
+        Values(String what, int[] size)
+        {
+            this.what = what;
+            this.rows = size[0];
+            this.columns = size[1];
+        }
 
+        boolean isEmpty()
+        {
+            return values.isEmpty();
+        }
+
+        boolean isFull()
+        {
+            return values.size() >= rows * columns;
+        }
+
+        void addLine(String line, int lineNum) throws ConfigurationException
+        {
+            int count = 0;
+            for (String value : SEPARATOR.split(line)) {
+                if (!value.isEmpty()) {
+                    values.add(parseNumber(value, "Line " + lineNum));
+                    count++;
+                }
+            }
+            if (count > 0) {
+                numLines++;
+                if (count != columns && badLine == null) {
+                    badLine = "Line " + lineNum + " has " + count + " " + what + " values, but a row of the "
+                            + rows + "x" + columns + " layer has " + columns + ".";
+                }
             }
         }
-        if ((in == null && img == null)) {
-            throw new ConfigurationException("input values must be supplied for all samples.");
-        } else if (img == null) {
-            samples.add(Sample.createSample(in, out));
-        } else {
-            samples.add(Sample.createSample(img, out));
+
+        Matrix toMatrix(int firstLine) throws ConfigurationException
+        {
+            // One value too few in a picture is hard to find, so tell which row it is.
+            if (rows > 1 && columns > 1 && numLines > 1 && badLine != null) {
+                throw new ConfigurationException(badLine);
+            }
+            if (values.size() != rows * columns) {
+                throw new ConfigurationException("The sample at line " + firstLine + " has " + values.size()
+                        + " " + what + " values, but the net needs " + rows * columns
+                        + " (" + rows + "x" + columns + ").");
+            }
+            Matrix m = new Matrix(rows, columns);
+            for (int i = 0; i < values.size(); i++) {
+                m.set(i / columns, i % columns, values.get(i));
+            }
+            return m;
         }
     }
 
-    private ImageData parseImage(Node parentNode) throws ConfigurationException
+    static double parseNumber(String value, String where) throws ConfigurationException
     {
-        // See if the input node has an image in it.
-        for (Node node : getChildElements(parentNode)) {
-            switch (node.getNodeName()) {
-                case "img":
-                    String file = getAttribute(node, "src");
-                    try {
-                        ImageData img;
-                        try (InputStream is = new URL(file).openStream()) {
-                            img = readBMP(is, file);
-                        }
-                        // Sizes are always rows x columns
-                        if(img.getNumRows() != inRows
-                                || img.getNumColumns() != inColumns){
-                            throw new ConfigurationException("Image file '" + file + "' dimensions do not match size of input layer.");
-                        }
-                        return img;
-                    } catch (MalformedURLException ex) {
-                        throw new ConfigurationException("Image file '" + file + "' could not be loaded.", ex);
-                    } catch (IOException ex) {
-                        throw new ConfigurationException("Image file '" + file + "' could not be loaded.", ex);
-
-                    }
-            }
+        double result;
+        try {
+            result = Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            result = Double.NaN;
         }
-        return null;
+        if (Double.isNaN(result) || Double.isInfinite(result)) {
+            throw new ConfigurationException(where + ": '" + value + "' is not a number.");
+        }
+        return result;
+    }
+
+    private ImageData loadImage(String path, int lineNum) throws ConfigurationException
+    {
+        ImageData img;
+        try (InputStream is = URL_PREFIX.matcher(path).matches() ? new URL(path).openStream()
+                : new FileInputStream(new File(path).isAbsolute() ? new File(path) : new File(directory, path))) {
+            img = readBMP(is, path);
+        } catch (IOException ex) {
+            throw new ConfigurationException("Line " + lineNum + ": image '" + path
+                    + "' could not be loaded. " + ex, ex);
+        }
+        // Sizes are always rows x columns
+        if (img.getNumRows() != inputSize[0] || img.getNumColumns() != inputSize[1]) {
+            throw new ConfigurationException("Line " + lineNum + ": image '" + path + "' is "
+                    + img.getNumRows() + "x" + img.getNumColumns() + ", but the input layer is "
+                    + inputSize[0] + "x" + inputSize[1] + ".");
+        }
+        return img;
     }
 
     // Read a little-endian integer. Java bytes are signed, so mask them.
@@ -245,10 +342,5 @@ public class SampleConfig extends XMLConfig
             }
         }
         return new ImageData(imageData, height, width);
-    }
-
-    public List<Sample> getSamples()
-    {
-        return samples;
     }
 }
