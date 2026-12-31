@@ -1,6 +1,7 @@
 package neural2d;
 
 import java.text.MessageFormat;
+import java.util.List;
 import java.util.logging.Level;
 
 /**
@@ -47,6 +48,11 @@ public interface Neuron extends NetElement
     void addBackConnection(Connection c);
 
     void addForwardConnection(Connection c);
+
+    /**
+     * @return the connections to this neuron, in the order they were made.
+     */
+    List<Connection> getBackConnections();
 
     String getName();
 
