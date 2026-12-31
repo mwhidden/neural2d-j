@@ -345,6 +345,27 @@ Without the `tanh` layers the filters are useless, even with more pictures. A fi
 The filter doesn't make the net smarter, it replaces examples. With 1000 pictures in a separate test, the plain net got 96% and the filter net 98%.
 </details>
 
+### What carries over to other nets?
+
+The trade-offs in this part apply to all neural nets. The numbers don't: they belong to these small problems and this simple way of training.
+
+| True in general | Specific to these exercises |
+|---|---|
+| A net needs a bend between its layers. | 3 neurons are enough (for a circle). |
+| Extra neurons help less and less. | 140 neurons do worse than 40. |
+| Depth can do more with fewer weights. | Two to four layers are best, and 16 learn nothing. |
+| Built-in knowledge replaces examples. | You have to choose the filters yourself. |
+| Results depend on luck, so compare averages, on samples the net hasn't seen. | About 70% of the shifted digits is the best you can do. |
+
+Two different things can limit a net. One is what it *could* do: two edges can't enclose an area, however well you train. That's true in any program. The other is what training manages to *find*. The 16 layers could recognize digits, but the gradient doesn't get through to teach them. Limits of that kind move when training methods improve. Modern nets often have more than 100 layers. They use better starting weights, other transfer functions and other ways to measure the error, and *shortcuts* that let the gradient skip layers.
+
+You can try a shortcut here. Make a net with 16 layers of 20 for the shifted digits, and give the output layer a second source, the second hidden layer (use the names of your own layers):
+
+    <from>hidden16</from>
+    <from>hidden2</from>
+
+In our test with 10 seeds, that one line raised the accuracy from 11% to 68%. That's about as good as two layers alone, so the other 14 layers no longer hurt, but they don't help either. This problem is too small to need them.
+
 ### What about real image recognizers?
 
 They're *convolutional* nets, and they combine all of these ideas. They have many layers of filters, each with a bend after it. The difference is that they *learn* the filters: one set of weights is shared by every place in the image. This program can't do that. Its `<convolve>` filters are fixed, and neurons with a `<radius>` each learn their own weights. That's fine for seeing why filters work, but for photos you'd need another program.
