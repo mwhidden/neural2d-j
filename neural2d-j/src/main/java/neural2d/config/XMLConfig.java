@@ -4,7 +4,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,9 +41,9 @@ public class XMLConfig {
             throws ConfigurationException
     {
         String fileName = file.getPath();
-        try {
-            writeDocument(dom, new FileOutputStream(file));
-        } catch (FileNotFoundException ex) {
+        try (OutputStream os = new FileOutputStream(file)) {
+            writeDocument(dom, os);
+        } catch (IOException ex) {
             throw new ConfigurationException("Exception while writing configuration file '" + fileName + "'.", ex);
         }
     }
@@ -52,11 +51,7 @@ public class XMLConfig {
     public static void writeDocument(Document dom, String fileName)
             throws ConfigurationException
     {
-        try {
-            writeDocument(dom, new FileOutputStream(fileName));
-        } catch (FileNotFoundException ex) {
-            throw new ConfigurationException("Exception while writing configuration file '" + fileName + "'.", ex);
-        }
+        writeDocument(dom, new File(fileName));
     }
 
     public static void writeDocument(Document dom, OutputStream os)
@@ -78,7 +73,7 @@ public class XMLConfig {
             //out.setEncoding("UTF-8");
             String docStr = writer.writeToString(dom.getDocumentElement());
             docStr = docStr.replaceFirst("^<[^>]*>", "");
-            os.write(docStr.getBytes());
+            os.write(docStr.getBytes(StandardCharsets.UTF_8));
         } catch (InstantiationException | IllegalAccessException | ClassNotFoundException | IOException ex) {
             throw new ConfigurationException("Exception while writing configuration file.", ex);
         }
@@ -181,7 +176,7 @@ public class XMLConfig {
 
     protected static String getNodeContent(Node childNode) throws DOMException
     {
-        return childNode.getChildNodes().item(0).getNodeValue();
+        return childNode.getTextContent().trim();
     }
 
     protected static Iterable<Node> getChildElements(Node elem)

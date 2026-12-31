@@ -1,5 +1,6 @@
 package neural2d.config;
 
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,8 +31,10 @@ public class SampleConfig extends XMLConfig
                 + "<!DOCTYPE sampleSet [\n"
                 + "<!ELEMENT sampleSet ((inputSize|targetSize?|samples)*)>\n"
                 + "<!ELEMENT samples ((sample)*)>\n"
-                + "<!ELEMENT sample ((input,target?)|(target?,input))>\n"
-                + "<!ELEMENT input (#PCDATA)>\n"
+                + "<!ELEMENT sample ((input,target?)|(target,input))>\n"
+                + "<!ELEMENT input (#PCDATA|img)*>\n"
+                + "<!ELEMENT img EMPTY>\n"
+                + "<!ATTLIST img src CDATA #REQUIRED>\n"
                 + "<!ELEMENT target (#PCDATA)>\n"
                 + "<!ELEMENT inputSize (#PCDATA)>\n"
                 + "<!ELEMENT targetSize (#PCDATA)>\n"
@@ -149,10 +152,13 @@ public class SampleConfig extends XMLConfig
                 case "img":
                     String file = getAttribute(node, "src");
                     try {
-                        InputStream is = new URL(file).openConnection().getInputStream();
-                        ImageData img = readBMP(is, file);
-                        if(img.getNumRows() != inSizeY
-                                || img.getNumColumns() != inSizeX){
+                        ImageData img;
+                        try (InputStream is = new URL(file).openStream()) {
+                            img = readBMP(is, file);
+                        }
+                        // Sizes are always rows x columns
+                        if(img.getNumRows() != inSizeX
+                                || img.getNumColumns() != inSizeY){
                             throw new ConfigurationException("Image file '" + file + "' dimensions do not match size of input layer.");
                         }
                         return img;
@@ -167,67 +173,58 @@ public class SampleConfig extends XMLConfig
         return null;
     }
 
-    private ImageData readBMP(InputStream is, String filename) throws IOException
+    // Read a little-endian integer. Java bytes are signed, so mask them.
+    private static int readInt(byte[] b, int idx)
     {
+        return (b[idx+3] & 0xff) << 24
+                | (b[idx+2] & 0xff) << 16
+                | (b[idx+1] & 0xff) << 8
+                | (b[idx] & 0xff);
+    }
+
+    static ImageData readBMP(InputStream is, String filename) throws IOException
+    {
+        DataInputStream in = new DataInputStream(is);
         byte info[] = new byte[54];
-        if(is.read(info) != 54) {
-            throw new IOException("Error reading the image header from '"
-                    + filename + "'");
-        }
+        in.readFully(info);
 
         if (info[0] != 'B' || info[1] != 'M') {
             throw new IOException("Invalid BMP file '"
                     + filename + "'");
         }
 
-        // Verify the offset to the pixel data. It should be the same size as the info[] data read above.
-
-        int dataOffset = (info[13] << 24)
-                          + (info[12] << 16)
-                          + (info[11] << 8)
-                          +  info[10];
+        int dataOffset = readInt(info, 10);
 
         // Verify that the file contains 24 bits (3 bytes) per pixel (red, green blue at 8 bits each):
 
-        int pixelDepth = (info[29] << 8) + info[28];
-        if (pixelDepth != 24) {
-            throw new IOException("Error: BMP file is not 24 bits per pixel");
+        int pixelDepth = (info[29] & 0xff) << 8 | (info[28] & 0xff);
+        if (pixelDepth != 24 || readInt(info, 30) != 0) {
+            throw new IOException("BMP file '" + filename + "' is not uncompressed with 24 bits per pixel");
         }
 
-        // This method of converting 4 bytes to a uint32_t is portable for little- or
-        // big-endian environments:
+        int width = readInt(info, 18);
+        int height = readInt(info, 22);
 
-        int width = (info[21] << 24)
-                       + (info[20] << 16)
-                       + (info[19] << 8)
-                       +  info[18];
-
-        int height = (info[25] << 24)
-                        + (info[24] << 16)
-                        + (info[23] << 8)
-                        +  info[22];
+        // Rows are stored from bottom to top, unless the height is negative.
+        boolean bottomUp = height > 0;
+        height = Math.abs(height);
+        if (width <= 0 || height <= 0) {
+            throw new IOException("BMP file '" + filename + "' has an invalid size");
+        }
 
         // Position the read pointer to the first byte of pixel data:
-        dataOffset -= 54; // already read 54
-        while(dataOffset-- > 0){
-            is.read();
+        for(int i = 54; i < dataOffset; i++){
+            in.readByte();
         }
         int rowLen_padded = (width*3 + 3) & (~3);
         byte[] rowData = new byte[rowLen_padded];
         byte[] imageData = new byte[width * height * 3];
-        int idx = 0;
         // Fill the data container with 8-bit data taken from the image data:
-        int read = 0, len = 0;
         for (int y = 0; y < height; ++y) {
-            while(read < rowLen_padded && len >= 0){
-                len = is.read(rowData, read, rowLen_padded - read);
-                if(len >= 0){
-                    read += len;
-                } else {
-                    throw new IOException("Error reading '" + filename + "' row " + y);
-                }
-            }
+            in.readFully(rowData);
+            int idx = (bottomUp ? height - 1 - y : y) * width * 3;
             for(int x=0; x < width; x++){
+                // BMP pixels are stored in the order blue, green, red.
                 imageData[idx++] = rowData[x * 3 + 2]; // Red
                 imageData[idx++] = rowData[x * 3 + 1]; // Green
                 imageData[idx++] = rowData[x * 3 + 0]; // Blue
