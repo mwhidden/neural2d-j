@@ -274,8 +274,11 @@ public class OutputFunctionDisplay extends GLCanvas
         myUT.glutIdleFunc(null);
     }
 
-    public void myReshape(int w, int h)
+    // Synchronized because the window thread calls this when the window is
+    // resized, and it must not interrupt display() in the animation thread.
+    public synchronized void myReshape(int w, int h)
     {
+        h = Math.max(1, h); // avoid dividing by 0
         int[] inputSize = net.getInputSize();
         myGL.glViewport(0, 0, w, h);
         myGL.glMatrixMode(GL.GL_PROJECTION);
