@@ -56,23 +56,23 @@ public interface Layer extends NetElement
      * Each neuron in this layer will be connected to one or more neurons in the
      * <i>previous</i> layer which lie in an ellipse or rectangle centered on a
      * neuron in the previous layer whose x,y location matches the neuron in
-     * this layer, with a width of twice <code>getRadiusX</code>
+     * this layer, with a width of twice <code>getColumnRadius</code>
      *
      * @return
      */
     // Remove. Move connection logic to layer
-    int getRadiusX();
+    int getColumnRadius();
 
     /**
      * Each neuron in this layer will be connected to one or more neurons in the
      * <i>previous</i> layer which lie in an ellipse or rectangle centered on a
      * neuron in the previous layer whose x,y location matches the neuron in
-     * this layer, with a height of twice <code>getRadiusY</code>
+     * this layer, with a height of twice <code>getRowRadius</code>
      *
      * @return
      */
     // Remove. Move connection logic to layer
-    int getRadiusY();
+    int getRowRadius();
 
     TransferFunction getTransferFunction();
 
@@ -89,7 +89,7 @@ public interface Layer extends NetElement
     boolean isConvolutionLayer();
 
     /**
-     * If true, then <code>getRadiusX</code> and <code>getRadiusY</code> specify
+     * If true, then <code>getColumnRadius</code> and <code>getRowRadius</code> specify
      * the width and height of a rectangular region. If false, they specify the
      * width and height of an ellipse.
      *
@@ -125,7 +125,6 @@ public interface Layer extends NetElement
             if (l.getLayerType() != LayerType.BIAS) {
                 Neuron.AccumulateSquareWeightsCommand cmd
                         = new Neuron.AccumulateSquareWeightsCommand();
-                l.executeCommand(cmd);
                 return new Command.DoubleResult(l.executeCommand(cmd));
             } else {
                 return new Command.DoubleResult(0.0);

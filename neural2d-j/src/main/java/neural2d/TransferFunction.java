@@ -11,6 +11,10 @@ public interface TransferFunction
 
     public double transfer(double val);
 
+    /**
+     * @return the derivative, as a function of the same argument that is
+     * given to transfer(): the net input of the neuron, not its output.
+     */
     public TransferFunction derivative();
 
     public static final TransferFunction LOGISTIC = new TransferFunction()
@@ -33,7 +37,9 @@ public interface TransferFunction
         @Override
         public double transfer(double val)
         {
-            return Math.exp(-val) / Math.pow((Math.exp(-val) + 1.0), 2.0);
+            // Unlike exp(-x)/(exp(-x)+1)^2, this can't overflow to NaN.
+            double s = LOGISTIC.transfer(val);
+            return s * (1.0 - s);
         }
 
         @Override

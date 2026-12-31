@@ -19,8 +19,8 @@ class HiddenNeuron extends NeuronImpl
     // For backprop training
     // The error gradient of a hidden-layer neuron is equal to the derivative
     // of the activation function of the hidden layer evaluated at the
-    // local output of the neuron times the sum of the product of
-    // the primary outputs times their associated hidden-to-output weights.
+    // net input of the neuron times the sum of the product of the
+    // next layers' gradients times their associated weights.
     //
     @Override
     public void calcGradient(double target)

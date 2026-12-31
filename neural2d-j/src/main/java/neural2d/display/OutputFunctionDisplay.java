@@ -8,6 +8,8 @@ import jgl.GLCanvas;
 import neural2d.Matrix;
 import neural2d.Net;
 import neural2d.Neural2DException;
+import neural2d.config.LayerConfig;
+import neural2d.config.TopologyConfig;
 
 /**
  * @author Michael C. Whidden
@@ -23,8 +25,22 @@ public class OutputFunctionDisplay extends GLCanvas
     private static final float lineMatShininess[] = {10.0f};
     private int spin = 0;
     private final Net net;
-    private List<double[]> data1D = new ArrayList<>();
-    private List<float[][]> data2D = new ArrayList<>();
+    // Replaced by the training thread, and drawn by the display thread
+    private volatile List<double[]> data1D = new ArrayList<>();
+    private volatile List<float[][]> data2D = new ArrayList<>();
+
+    /**
+     * @param topology
+     * @return true if the function of a net with this topology can be plotted:
+     * it must have one or two inputs, and one output.
+     */
+    public static boolean canDisplay(TopologyConfig topology)
+    {
+        LayerConfig in = topology.getInputLayerConfig();
+        LayerConfig out = topology.getOutputLayerConfig();
+        return in.getNumRows() * in.getNumColumns() <= 2
+                && out.getNumRows() * out.getNumColumns() == 1;
+    }
 
     public OutputFunctionDisplay(Net n)
     {
@@ -33,7 +49,7 @@ public class OutputFunctionDisplay extends GLCanvas
 
     public void init()
     {
-        Frame mainFrame = new Frame();
+        Frame mainFrame = new Frame("Output of the net");
         mainFrame.setSize(508, 527);
 
         myUT.glutInitWindowSize(200, 200);
@@ -86,7 +102,7 @@ public class OutputFunctionDisplay extends GLCanvas
         } else if (size[0] + size[1] == 3) {
             calc2D(net);
         } else {
-            throw new Neural2DException("Cannot display output function when more than 3 inputs are required.");
+            throw new Neural2DException("Cannot display output function when more than 2 inputs are required.");
         }
         redisplay();
     }
@@ -148,16 +164,20 @@ public class OutputFunctionDisplay extends GLCanvas
         myGL.glMaterialfv(GL.GL_FRONT, GL.GL_DIFFUSE, plotMatDiffuse[0]);
         myGL.glMaterialfv(GL.GL_FRONT, GL.GL_SPECULAR, plotMatSpecular[0]);
         myGL.glMaterialfv(GL.GL_FRONT, GL.GL_SHININESS, plotMatShininess[0]);
+        // Same scale as plot2d(): the axes go from -1 to 1 and cross at (5, 5)
+        myGL.glPushMatrix();
+        myGL.glTranslated(5, 5, 5);
+        myGL.glScaled(5, 5, 5);
         myGL.glBegin(GL.GL_LINES);
         for (double[] d : data) {
             if (prev != null) {
-                myGL.glVertex2f((float) prev[0] * 10, (float) prev[1] * 10);
-                myGL.glVertex2f((float) d[0] * 10, (float) d[1] * 10);
+                myGL.glVertex2f((float) prev[0], (float) prev[1]);
+                myGL.glVertex2f((float) d[0], (float) d[1]);
             }
             prev = d;
         }
         myGL.glEnd();
-
+        myGL.glPopMatrix();
     }
 
     private void plot2d(List<float[][]> data)
@@ -261,10 +281,10 @@ public class OutputFunctionDisplay extends GLCanvas
         myGL.glMatrixMode(GL.GL_PROJECTION);
         myGL.glLoadIdentity();
         if (inputSize[0] + inputSize[1] == 2) {
-            myGL.glOrtho(-10, 10, -10, 10, -10, 10);
+            myGL.glOrtho(-1, 11, -1, 11, -20, 20);
         } else {
             myGLU.gluPerspective(60.0, 1.0 * (double) w / (double) h, 1.0, 60.0);
-            myGLU.gluLookAt(12, 13, 12, 0, 0, 0, 0, 1, 0);
+            myGLU.gluLookAt(15, 14, 15, 5, 5, 5, 0, 1, 0);
         }
         myGL.glMatrixMode(GL.GL_MODELVIEW);
         myGL.glLoadIdentity();

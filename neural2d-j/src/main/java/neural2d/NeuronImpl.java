@@ -29,10 +29,10 @@ public abstract class NeuronImpl implements Neuron
     // the error is 1.5 (because the output is -0.5, and the error is
     // desiredOutput - output). If we  were to infinitesimally change the
     // input, the gradient is the rate of change in the error, which is just
-    // the derivative(slope) of the transfer function evaluated at the output.
+    // the derivative(slope) of the transfer function evaluated at the input.
     // Again, if the input changed by d, the new output is approximated by
-    // tf(input) + d*tf'(output). The gradient is this change in the output,
-    // which is the d*tf'(output) term.
+    // tf(input) + d*tf'(input). The gradient is this change in the output,
+    // which is the d*tf'(input) term.
     //
     // The idea for hidden neurons is the similar, but more complex.
     // Each hidden neuron contributes its output to one or more neurons
@@ -43,7 +43,7 @@ public abstract class NeuronImpl implements Neuron
     // So we look at each neuron that this neuron are feeds into, and determine
     // the error in that forward neuron's output.
     //
-    // See calcOutputGradient and calcHiddenGradients
+    // See calcGradient
     protected double gradient;
 
     // All the input and output connections for this neuron.
@@ -301,10 +301,11 @@ public abstract class NeuronImpl implements Neuron
     private static class UpdateWeightsVisitor extends NetElementVisitor
     {
 
-        double eta, alpha, gradient;
+        private final double eta, alpha, decay, gradient;
 
-        public UpdateWeightsVisitor(double eta, double alpha, double gradient)
+        public UpdateWeightsVisitor(double eta, double alpha, double decay, double gradient)
         {
+            this.decay = decay;
             this.eta = eta;
             this.alpha = alpha;
             this.gradient = gradient;
@@ -316,13 +317,15 @@ public abstract class NeuronImpl implements Neuron
             Neuron fromNeuron = conn.getFromNeuron();
             double oldDeltaWeight = conn.getDeltaWeight();
 
+            // Regularization pulls weights toward zero, but not bias weights:
+            double pull = fromNeuron instanceof BiasNeuron ? 0.0 : decay * conn.getWeight();
+
             // Note: Heaton Research calls "fromNeuron*getOutput()" the "gradient",
             // and calls our "gradient" a "node delta" or "layer delta".
             double newDeltaWeight
                     = // Individual input, magnified by the gradient and train rate:
                     eta
-                    * fromNeuron.getOutput()
-                    * gradient
+                    * (fromNeuron.getOutput() * gradient - pull)
                     // Add momentum = a fraction of the previous delta weight;
                     + alpha
                     * oldDeltaWeight;
@@ -331,7 +334,7 @@ public abstract class NeuronImpl implements Neuron
                 Neural2D.LOG.finest(MessageFormat.format("Updating connection weight from "
                         + "neuron {0} to neuron {1}. Weight {2}, previous delta weight is {3} "
                         + " gradient of neuron {1} is {4}. Output from {0} is {5}. "
-                        + " delta weight is eta({6}) * {5} * {4} + alpha({7}) * {3} = {8}."
+                        + " delta weight is eta({6}) * ({5} * {4} - {10}) + alpha({7}) * {3} = {8}."
                         + " New weight is {9}.",
                         fromNeuron.getName(),
                         conn.getToNeuron().getName(),
@@ -342,7 +345,8 @@ public abstract class NeuronImpl implements Neuron
                         eta,
                         alpha,
                         newDeltaWeight,
-                        conn.getWeight() + newDeltaWeight));
+                        conn.getWeight() + newDeltaWeight,
+                        pull));
             }
             conn.setDeltaWeight(newDeltaWeight);
             conn.setWeight(conn.getWeight() + newDeltaWeight);
@@ -352,11 +356,11 @@ public abstract class NeuronImpl implements Neuron
 
     // For backprop training
     @Override
-    public void updateInputWeights(double eta, double alpha)
+    public void updateInputWeights(double eta, double alpha, double decay)
     {
         // The weights to be updated are the weights from the neurons in the
         // preceding layer (the source layer) to this neuron:
-        UpdateWeightsVisitor v = new UpdateWeightsVisitor(eta, alpha, gradient);
+        UpdateWeightsVisitor v = new UpdateWeightsVisitor(eta, alpha, decay, gradient);
         acceptBackward(v);
     }
 

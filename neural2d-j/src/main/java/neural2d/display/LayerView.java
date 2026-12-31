@@ -56,11 +56,10 @@ class LayerView extends View
         float yOffset = pos[1] + (size[1] - layerHeight) / 2;
         for (NeuronView n : neurons.values()) {
             n.reposition(pos[0] + size[0] / 2,
-                    // TODO: Scale neurons and spacing according to
-                    // the space assigned to this layer
                     yOffset + spacing * n.neuron.getRow(),
                     zOffset + spacing * n.neuron.getColumn());
-            float neuronSize = (float) Math.min(0.5, Math.max(0.02, 0.06 * size[1]));
+            // The neurons of big layers must be small to stay apart
+            float neuronSize = (float) Math.min(0.5, Math.min(0.06 * size[1], 0.4 * spacing));
             n.resize(neuronSize, neuronSize, neuronSize);
             n.layout();
         }

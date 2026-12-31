@@ -22,7 +22,7 @@
     <dependency>
       <groupId>neural2d-j</groupId>
       <artifactId>neural2d-j</artifactId>
-      <version>[${project.version}]</version>
+      <version>${project.version}</version>
     </dependency>    
   </dependencies>
 

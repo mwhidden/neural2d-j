@@ -125,7 +125,13 @@ public class WeightsConfig extends XMLConfig
     public double getWeight(String layer, int row, int col,
             String toLayer, int toRow, int toCol)
     {
-        return layerWeights.get(layer).get(row, col).get(toLayer, toRow, toCol);
+        try {
+            return layerWeights.get(layer).get(row, col).get(toLayer, toRow, toCol);
+        } catch (NullPointerException | IndexOutOfBoundsException e){
+            throw new IllegalArgumentException("No weight for the connection from "
+                    + layer + "[" + row + "," + col + "] to "
+                    + toLayer + "[" + toRow + "," + toCol + "]", e);
+        }
     }
 
     public static WeightsConfig parseConfig(String configFilename) throws ConfigurationException

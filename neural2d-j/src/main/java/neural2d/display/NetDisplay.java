@@ -28,7 +28,7 @@ public class NetDisplay extends GLCanvas
 
     public void init()
     {
-        Frame mainFrame = new Frame();
+        Frame mainFrame = new Frame("Model of the net");
         mainFrame.setSize(508, 527);
 
         this.netView = new NetView(net, myGL, myAUX, myUT);

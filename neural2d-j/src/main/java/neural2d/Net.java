@@ -1,11 +1,8 @@
 package neural2d;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.RecursiveTask;
 import java.util.logging.Level;
@@ -26,25 +23,39 @@ import neural2d.display.OutputFunctionDisplay;
 public class Net implements NetElement
 {
 
-    private Trainer trainingData;
+    private static final int MIN_PARALLEL_LAYERS = 128;
+
+    private final Trainer trainer;
 
     private List<Layer> layers;
     private Layer biasLayer; // fake layer holding the bias neuron
 
     private long lastReportTime = 0L;
 
-    private int totalNumberConnections; // Including 1 bias connection per neuron
+    private int totalNumberConnections; // Including the bias connections
+    private int totalNumberBiasConnections;
     private int totalNumberNeurons; // except bias neuron
-    private final Random rand;
-    private final ForkJoinPool pool = new ForkJoinPool();
-    private Map<Neuron, Set<Neuron>> sourceNeurons = new HashMap<>();
+    private final long seed;
+    private final Random rand; // The source of all random choices
+
+    /**
+     * Uses the seed training parameter, or a random seed if there is none.
+     * @param config
+     * @throws neural2d.config.ConfigurationException
+     */
+    public Net(NetConfig config) throws ConfigurationException
+    {
+        this(config, config.getTrainingConfig().getSeed() != null
+                ? config.getTrainingConfig().getSeed() : new Random().nextLong());
+    }
 
     public Net(NetConfig config, long randSeed) throws ConfigurationException
     {
         layers = new ArrayList<>();
         totalNumberConnections = 0;
         totalNumberNeurons = 0;
-        trainingData = new Trainer(config.getTrainingConfig());
+        trainer = new Trainer(config.getTrainingConfig());
+        seed = randSeed;
         rand = new Random(randSeed);
 
         // Initialize the dummy bias neuron to provide a weighted bias input for all other neurons.
@@ -129,10 +140,15 @@ public class Net implements NetElement
                 + " connections per neuron on average.");
         if (config.isTrained()) {
             Neural2D.LOG.info("Network is trained. Loading weights.");
-            accept(new LoadWeightConfigVisitor(config.getWeightsConfig()));
+            try {
+                accept(new LoadWeightConfigVisitor(config.getWeightsConfig()));
+            } catch (IllegalArgumentException e) {
+                throw new ConfigurationException("The weights do not match the topology.", e);
+            }
         }
-        // Optionally enable the next line to display the resulting net topology:
-        debugShowNet(true);
+        if (Neural2D.LOG.isLoggable(Level.FINE)) {
+            debugShowNet(true);
+        }
     }
 
     private void connectToLayers(Layer newLayer, LayerConfig hiddenConfig)
@@ -147,7 +163,9 @@ public class Net implements NetElement
             totalNumberConnections += fromLayer.connectTo(newLayer);
         }
         if (newLayer.acceptsBias()) {
-            totalNumberConnections +=biasLayer.connectTo(newLayer);
+            int numConnections = biasLayer.connectTo(newLayer);
+            totalNumberConnections += numConnections;
+            totalNumberBiasConnections += numConnections;
         }
 
     }
@@ -201,51 +219,115 @@ public class Net implements NetElement
             Neural2D.LOG.finest("Beginning feed forward");
         }
 
-        accept(new FeedForwardVisitor(sample.getData(inputLayer.getChannel())));
-        for (int layerIdx = 1; layerIdx < layers.size(); ++layerIdx) {
-            Layer layer = layers.get(layerIdx);
-            if (Neural2D.LOG.isLoggable(Level.FINEST)) {
-                Neural2D.LOG.finest("Feed forward on layer " + layer.getName());
-            }
-            layer.executeCommand(layer.getFeedForwardCommand(sample.getData(inputLayer.getChannel())));
+        Matrix data = sample.getData(inputLayer.getChannel());
+        checkSize("input", data, inputLayer);
+        accept(new FeedForwardVisitor(data));
+    }
+
+    private static void checkSize(String what, Matrix m, Layer layer) throws SampleException
+    {
+        if (m.getNumRows() != layer.getNumRows() || m.getNumColumns() != layer.getNumColumns()) {
+            throw new SampleException("Sample " + what + " size "
+                    + m.getNumRows() + "x" + m.getNumColumns()
+                    + " does not match the size of the " + what + " layer, "
+                    + layer.getNumRows() + "x" + layer.getNumColumns() + ".");
         }
     }
 
-    public void train(SampleSet samples, OutputFunctionDisplay disp) throws Neural2DException
+    void checkTargetSize(Matrix targets) throws SampleException
     {
-        trainingData.train(this, samples, rand, disp);
+        checkSize("output", targets, layers.get(layers.size() - 1));
+    }
+
+    /**
+     * Train the net until its average error over all the training samples is
+     * below the error threshold, or until one of the other reasons to stop in
+     * TrainingResult. If the net is solved, it keeps the weights that solved it.
+     * Otherwise it gets the weights from the end of its best pass, see
+     * getBestPass().
+     *
+     * @param samples
+     * @param disp is updated with each report; may be null.
+     * @param listener is told about each pass; may be null.
+     * @return the reason why training ended.
+     * @throws neural2d.Neural2DException
+     */
+    public TrainingResult train(SampleSet samples, OutputFunctionDisplay disp,
+            PassResult.Listener listener) throws Neural2DException
+    {
+        return trainer.train(this, samples, rand, disp, listener);
+    }
+
+    public TrainingResult train(SampleSet samples, OutputFunctionDisplay disp) throws Neural2DException
+    {
+        return train(samples, disp, null);
+    }
+
+    /**
+     * Make train() return as soon as it has finished with the current sample.
+     * May be called from any thread.
+     */
+    public void stopTraining()
+    {
+        trainer.stop();
+    }
+
+    /**
+     * @return the pass with the lowest error so far, or null if no pass was
+     * finished. This is the test error if samples are held back, and otherwise
+     * the training error.
+     */
+    public PassResult getBestPass()
+    {
+        return trainer.getBestPass();
+    }
+
+    /**
+     * @return the seed of all random choices. Use it again to repeat this run.
+     */
+    public long getSeed()
+    {
+        return seed;
+    }
+
+    Trainer getTrainer()
+    {
+        return trainer;
     }
 
     public void run(SampleSet samples) throws Neural2DException
     {
-        run(samples, false);
+        for (Sample sample : samples.getSamples()) {
+            trainer.measure(this, sample);
+            reportResults(sample, null);
+        }
     }
 
+    /**
+     * Check the net against the target values, using the same criterion as
+     * train(): the average error over all samples.
+     *
+     * @param samples
+     * @return true if the average error is within the error threshold.
+     * @throws neural2d.Neural2DException
+     */
     public boolean validate(SampleSet samples) throws Neural2DException
     {
-        return run(samples, true);
+        run(samples);
+        return trainer.validate(this, samples);
     }
 
-    private boolean run(SampleSet sampleSet, boolean validate) throws Neural2DException
+    boolean isClassifier()
     {
-        for (int sampleIdx = 0; sampleIdx < sampleSet.getSamples().size(); ++sampleIdx) {
-            Sample sample = sampleSet.getSamples().get(sampleIdx);
-            int[] inputSize = getInputSize();
-            if (sample.getData().getNumRows()
-                    != inputSize[0]
-                    || sample.getData().getNumColumns() != inputSize[1]) {
-                throw new Net.SampleException("Sample "
-                        + (sampleIdx + 1) + " size does not match the size of "
-                        + "the input layer (" + inputSize[0] + "x"
-                        + inputSize[1] + ")");
-            }
-            Matrix output = compute(sample);
-            reportResults(sample, null);
-            if (validate) {
-                return trainingData.validate(output, sample.getTargetVals());
-            }
-        }
-        return true;
+        return layers.get(layers.size() - 1).isClassifier();
+    }
+
+    // For classifiers: does the output neuron with the largest output value
+    // indicate the right class?
+    boolean isCorrect(Sample sample)
+    {
+        MaxRowCol max = layers.get(layers.size() - 1).executeCommand(new MaxNeuronCommand());
+        return sample.getTargetVal(max.row, max.col) > 0.0;
     }
 
     // for displaying the results when processing input samples
@@ -258,9 +340,6 @@ public class Net implements NetElement
         long time = System.currentTimeMillis() - lastReportTime;
         // We actually report only every Nth input sample:
         Layer lastLayer = layers.get(layers.size() - 1);
-        if (disp != null) {
-            disp.recalculate();
-        }
         // Report actual and expected outputs:
 
         result.append("\nOutputs: ");
@@ -281,21 +360,19 @@ public class Net implements NetElement
             // and low to indicate no match.
 
             if (lastLayer.isClassifier()) {
-                MaxRowCol max = lastLayer.executeCommand(new MaxNeuronCommand());
-                if (sample.getTargetVal(max.row, max.col) > 0.0) {
-                    result.append(" Correct");
-                } else {
-                    result.append(" Wrong");
-                }
-                result.append("\n");
+                result.append(isCorrect(sample) ? "Correct\n" : "Wrong\n");
             }
 
-            result.append(trainingData.getTrainingStatus());
+            result.append(trainer.getTrainingStatus());
             if (lastReportTime > 0) {
-                result.append("Pass time: ").append(time).append("ms.\n ");
+                result.append("Pass time: ").append(time).append("ms.\n");
             }
         }
         Neural2D.LOG.info(result.toString());
+        // This feeds other inputs through the net, so it must come after the report.
+        if (disp != null) {
+            disp.recalculate();
+        }
         lastReportTime = System.currentTimeMillis();
     }
 
@@ -318,6 +395,15 @@ public class Net implements NetElement
     public int getNumConnections()
     {
         return totalNumberConnections;
+    }
+
+    /**
+     * @return the number of connections that are subject to regularization:
+     * all except the bias connections.
+     */
+    public int getNumWeights()
+    {
+        return totalNumberConnections - totalNumberBiasConnections;
     }
 
     public int getNumNeurons()
@@ -388,7 +474,7 @@ public class Net implements NetElement
     {
         DebugVisitor v = new DebugVisitor(details);
         accept(v);
-        Neural2D.LOG.info(v.result.toString());
+        Neural2D.LOG.fine(v.result.toString());
     }
 
     @Override
@@ -446,7 +532,11 @@ public class Net implements NetElement
     public <T> T executeCommand(Command<Layer, T> action)
     {
         NetTask<T> nAction = new NetTask<>(action);
-        return pool.invoke(nAction).getResult();
+        // Few nets have enough layers to be worth the cost of switching threads.
+        if (!action.canParallelize() || layers.size() < MIN_PARALLEL_LAYERS) {
+            return nAction.compute().getResult();
+        }
+        return ForkJoinPool.commonPool().invoke(nAction).getResult();
     }
 
     private static class FeedForwardVisitor extends NetElementVisitor
@@ -565,7 +655,6 @@ public class Net implements NetElement
         private static final long serialVersionUID = 0L;
         private final int start;
         private final int len;
-        private final int numSplits;
         private final Command<Layer, T> action;
 
         public NetTask(Command<Layer, T> action)
@@ -575,14 +664,8 @@ public class Net implements NetElement
 
         protected NetTask(Command<Layer, T> action, int start, int len)
         {
-            this(action, start, len, 0);
-        }
-
-        protected NetTask(Command<Layer, T> action, int start, int len, int numSplits)
-        {
             this.start = start;
             this.len = len;
-            this.numSplits = numSplits;
             this.action = action;
         }
 
@@ -591,7 +674,7 @@ public class Net implements NetElement
         {
             // TODO: Find a smart way to decide on when
             // to split more.
-            if (!action.canParallelize() || len < 3/* && numSplits < numProcessors */) {
+            if (!action.canParallelize() || len < MIN_PARALLEL_LAYERS) {
                 JoinableResult<T> result = null;
                 for(int i=start; i < start+len; i++){
                     JoinableResult<T> res = action.execute(layers.get(i));
@@ -605,8 +688,8 @@ public class Net implements NetElement
             } else {
                 NetTask<T> left, right;
                 int split = len / 2;
-                left = new NetTask<>(action, start, split, numSplits + 1);
-                right = new NetTask<>(action, start + split, len - split, numSplits + 1);
+                left = new NetTask<>(action, start, split);
+                right = new NetTask<>(action, start + split, len - split);
                 left.fork();
                 Command.JoinableResult<T> result = right.compute();
                 if (result == null) {

@@ -2,7 +2,7 @@ package neural2d.config;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
 import neural2d.Net;
 import static neural2d.Neural2D.LOG;
@@ -37,7 +37,7 @@ public class NetConfig extends XMLConfig
             + "<!ELEMENT radius (#PCDATA)>\n"
             + "<!ATTLIST radius rectangular (true|false) \"false\">\n"
             + "<!ELEMENT from (#PCDATA)>\n"
-            + "<!ELEMENT channel (R|G|B|BW) >\n"
+            + "<!ELEMENT channel (#PCDATA)>\n"
             + "<!ELEMENT tf (#PCDATA)>\n"
             + "<!ELEMENT convolve (#PCDATA)>\n"
             + "<!ATTLIST convolve rows CDATA #REQUIRED>"
@@ -56,17 +56,20 @@ public class NetConfig extends XMLConfig
             + "<!ATTLIST connectionWeight toRow CDATA #REQUIRED>"
             + "<!ATTLIST connectionWeight toColumn CDATA #REQUIRED>"
             + "<!ATTLIST connectionWeight toLayer CDATA #REQUIRED>";
-    private final static String trainingDTD
-            = "<!ELEMENT trainingParams ((eta|alpha|lamba|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing)*)>\n"
+    private final static String trainingDTD =
+            "<!ELEMENT trainingParams ((eta|alpha|lambda|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing|maxPasses|testFraction|seed)*)>\n"
             + "<!ELEMENT eta (#PCDATA)>\n"
             + "<!ELEMENT alpha (#PCDATA)>\n"
-            + "<!ELEMENT lamba (#PCDATA)>\n"
+            + "<!ELEMENT lambda (#PCDATA)>\n"
             + "<!ELEMENT dynamicEta (#PCDATA)>\n"
             + "<!ELEMENT errorThreshold (#PCDATA)>\n"
             + "<!ELEMENT repeatSamples (#PCDATA)>\n"
             + "<!ELEMENT shuffleSamples (#PCDATA)>\n"
             + "<!ELEMENT reportEveryNth (#PCDATA)>\n"
-            + "<!ELEMENT averageErrorSmoothing (#PCDATA)>\n";
+            + "<!ELEMENT averageErrorSmoothing (#PCDATA)>\n"
+            + "<!ELEMENT maxPasses (#PCDATA)>\n"
+            + "<!ELEMENT testFraction (#PCDATA)>\n"
+            + "<!ELEMENT seed (#PCDATA)>\n";
 
     public static NetConfig parseConfig(String configFilename) throws ConfigurationException
     {
@@ -76,10 +79,14 @@ public class NetConfig extends XMLConfig
     public static NetConfig parseConfig(File file) throws ConfigurationException
     {
         try {
-            return parseConfig(new FileInputStream(file));
-        } catch (FileNotFoundException ex) {
+            try (InputStream is = new FileInputStream(file)) {
+                return parseConfig(is);
+            }
+        } catch (IOException ex) {
             throw new ConfigurationException("Could not open file " + file.getPath(),
                     ex);
+        } catch (ConfigurationException ex) {
+            throw new ConfigurationException("Error parsing file '" + file.getPath() + "'", ex);
         }
     }
 
@@ -87,13 +94,13 @@ public class NetConfig extends XMLConfig
     {
         Document document = getDocument(is,
                 "<?xml version=\"1.0\"?>\n"
-                + "<!DOCTYPE net [\n"
-                + "<!ELEMENT net ((topology|weights|trainingParams)*)>\n"
+            + "<!DOCTYPE net [\n"
+            + "<!ELEMENT net ((topology|weights|trainingParams)*)>\n"
                 + topologyDTD
                 + weightsDTD
                 + trainingDTD
-                + "\n"
-                + "]>\n");
+            + "\n"
+            + "]>\n");
 
         Element netElem = document.getDocumentElement();
         return new NetConfig(netElem);

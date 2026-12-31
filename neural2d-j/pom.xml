@@ -24,11 +24,6 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.apache</groupId>
-            <artifactId>xerces</artifactId>
-            <version>1.2.2</version>
-        </dependency>
-        <dependency>
             <groupId>jgl</groupId>
             <artifactId>jgl</artifactId>
             <version>2.4b4</version>

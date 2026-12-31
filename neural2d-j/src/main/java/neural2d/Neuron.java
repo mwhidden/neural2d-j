@@ -41,8 +41,8 @@ public interface Neuron extends NetElement
 
     void setGradient(double f);
 
-    // For backprop training
-    void updateInputWeights(double eta, double alpha);
+    // For backprop training. 'decay' is the regularization strength; 0.0 disables it.
+    void updateInputWeights(double eta, double alpha, double decay);
 
     void addBackConnection(Connection c);
 
@@ -86,7 +86,7 @@ public interface Neuron extends NetElement
         @Override
         public boolean canParallelize()
         {
-            return true; // not parellizable
+            return true;
         }
     }
 
