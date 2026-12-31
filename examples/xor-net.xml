@@ -1,0 +1,29 @@
+<net>
+  <topology>
+    <input>
+      <name>input</name>
+      <size>1x2</size>
+    </input>
+    <layers>
+      <layer>
+        <name>hidden</name>
+        <size>1x4</size>
+        <from>input</from>
+        <tf>tanh</tf>
+      </layer>
+    </layers>
+    <output>
+      <name>output</name>
+      <size>1x1</size>
+      <from>hidden</from>
+      <tf>tanh</tf>
+    </output>
+  </topology>
+  <trainingParams>
+    <eta>0.01</eta>
+    <alpha>0.5</alpha>
+    <dynamicEta>true</dynamicEta>
+    <errorThreshold>0.001</errorThreshold>
+    <reportEveryNth>1000</reportEveryNth>
+  </trainingParams>
+</net>

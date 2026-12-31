@@ -82,7 +82,8 @@ public class TrainingParameters extends XMLConfig
                             throw new ConfigurationException("Training parameter " + name + " should be numeric", e);
                         }
                         break;
-                    case "lamba":
+                    case "lambda":
+                    case "lamba": // Misspelling that older config files had to use
                         try {
                             lambda = Double.parseDouble(getNodeContent(node));
                         } catch (NumberFormatException e) {
@@ -133,6 +134,12 @@ public class TrainingParameters extends XMLConfig
                         break;
                 }
             }
+        }
+        if(reportEveryNth < 1){
+            throw new ConfigurationException("Training parameter reportEveryNth must be at least 1.");
+        }
+        if(recentAverageSmoothingFactor < 0){
+            throw new ConfigurationException("Training parameter averageErrorSmoothing may not be negative.");
         }
     }
 

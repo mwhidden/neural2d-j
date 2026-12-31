@@ -69,6 +69,8 @@ public class LayerConfig {
         radiusY = 1000000000;
         tf = TANH;
         convolveMatrix = null;
+        rectangular = false;
+        isClassifier = false;
     }
 
     public boolean isColorChannelSpecified()

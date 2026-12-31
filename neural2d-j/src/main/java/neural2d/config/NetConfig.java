@@ -33,7 +33,7 @@ public class NetConfig extends XMLConfig
                 + "<!ELEMENT radius (#PCDATA)>\n"
                 + "<!ATTLIST radius rectangular (true|false) \"false\">\n"
                 + "<!ELEMENT from (#PCDATA)>\n"
-                + "<!ELEMENT channel (R|G|B|BW) >\n"
+                + "<!ELEMENT channel (#PCDATA)>\n"
                 + "<!ELEMENT tf (#PCDATA)>\n"
                 + "<!ELEMENT convolve (#PCDATA)>\n"
                 + "<!ATTLIST convolve rows CDATA #REQUIRED>"
@@ -53,9 +53,10 @@ public class NetConfig extends XMLConfig
                 + "<!ATTLIST connectionWeight toColumn CDATA #REQUIRED>"
                 + "<!ATTLIST connectionWeight toLayer CDATA #REQUIRED>";
     private final static String trainingDTD =
-            "<!ELEMENT trainingParams ((eta|alpha|lamba|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing)*)>\n"
+            "<!ELEMENT trainingParams ((eta|alpha|lambda|lamba|dynamicEta|errorThreshold|repeatSamples|shuffleSamples|reportEveryNth|averageErrorSmoothing)*)>\n"
                 + "<!ELEMENT eta (#PCDATA)>\n"
                 + "<!ELEMENT alpha (#PCDATA)>\n"
+                + "<!ELEMENT lambda (#PCDATA)>\n"
                 + "<!ELEMENT lamba (#PCDATA)>\n"
                 + "<!ELEMENT dynamicEta (#PCDATA)>\n"
                 + "<!ELEMENT errorThreshold (#PCDATA)>\n"

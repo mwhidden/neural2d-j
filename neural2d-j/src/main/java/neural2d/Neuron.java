@@ -11,15 +11,15 @@ public interface Neuron extends NetElement
     // For backprop training
     // The error gradient of a hidden-layer neuron is equal to the derivative
     // of the activation function of the hidden layer evaluated at the
-    // local output of the neuron times the sum of the product of
-    // the primary outputs times their associated hidden-to-output weights.
+    // net input of the neuron times the sum of the product of the
+    // next layer's gradients times their associated weights.
     //
     void calcHiddenGradients();
 
     // For backprop training
     // The error gradient of an output-layer neuron is equal to the target (desired)
     // value minus the computed output value, times the derivative of
-    // the output-layer activation function evaluated at the computed output value.
+    // the output-layer activation function evaluated at the neuron's net input.
     //
     void calcOutputGradients(double targetVal);
 
@@ -54,8 +54,8 @@ public interface Neuron extends NetElement
 
     void setOutput(double f);
 
-    // For backprop training
-    void updateInputWeights(double eta, double alpha);
+    // For backprop training. 'decay' is the regularization strength; 0.0 disables it.
+    void updateInputWeights(double eta, double alpha, double decay);
 
     void addBackConnection(Connection c);
 
@@ -91,7 +91,7 @@ public interface Neuron extends NetElement
         @Override
         public boolean canParallelize()
         {
-            return true; // not parellizable
+            return true;
         }
     }
 
@@ -115,9 +115,11 @@ public interface Neuron extends NetElement
     {
         private final double eta;
         private final double alpha;
+        private final double decay;
 
-        public InputWeightsCommand(double eta, double alpha)
+        public InputWeightsCommand(double eta, double alpha, double decay)
         {
+            this.decay = decay;
             this.eta = eta;
             this.alpha = alpha;
         }
@@ -125,7 +127,7 @@ public interface Neuron extends NetElement
         @Override
         public Command.DoubleResult execute(Neuron n)
         {
-            n.updateInputWeights(eta, alpha);
+            n.updateInputWeights(eta, alpha, decay);
             return new Command.DoubleResult(0.0);
         }
 
@@ -155,7 +157,7 @@ public interface Neuron extends NetElement
         @Override
         public boolean canParallelize()
         {
-            return true; // not parellizable
+            return true;
         }
     }
 

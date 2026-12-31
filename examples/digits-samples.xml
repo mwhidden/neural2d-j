@@ -1,0 +1,136 @@
+<sampleSet>
+  <inputSize>7x5</inputSize>
+  <targetSize>1x10</targetSize>
+  <samples>
+    <!-- 0 -->
+    <sample>
+      <input>
+        0 1 1 1 0
+        1 0 0 0 1
+        1 0 0 1 1
+        1 0 1 0 1
+        1 1 0 0 1
+        1 0 0 0 1
+        0 1 1 1 0
+      </input>
+      <target>1 -1 -1 -1 -1 -1 -1 -1 -1 -1</target>
+    </sample>
+    <!-- 1 -->
+    <sample>
+      <input>
+        0 0 1 0 0
+        0 1 1 0 0
+        0 0 1 0 0
+        0 0 1 0 0
+        0 0 1 0 0
+        0 0 1 0 0
+        0 1 1 1 0
+      </input>
+      <target>-1 1 -1 -1 -1 -1 -1 -1 -1 -1</target>
+    </sample>
+    <!-- 2 -->
+    <sample>
+      <input>
+        0 1 1 1 0
+        1 0 0 0 1
+        0 0 0 0 1
+        0 0 0 1 0
+        0 0 1 0 0
+        0 1 0 0 0
+        1 1 1 1 1
+      </input>
+      <target>-1 -1 1 -1 -1 -1 -1 -1 -1 -1</target>
+    </sample>
+    <!-- 3 -->
+    <sample>
+      <input>
+        1 1 1 1 1
+        0 0 0 1 0
+        0 0 1 0 0
+        0 0 0 1 0
+        0 0 0 0 1
+        1 0 0 0 1
+        0 1 1 1 0
+      </input>
+      <target>-1 -1 -1 1 -1 -1 -1 -1 -1 -1</target>
+    </sample>
+    <!-- 4 -->
+    <sample>
+      <input>
+        0 0 0 1 0
+        0 0 1 1 0
+        0 1 0 1 0
+        1 0 0 1 0
+        1 1 1 1 1
+        0 0 0 1 0
+        0 0 0 1 0
+      </input>
+      <target>-1 -1 -1 -1 1 -1 -1 -1 -1 -1</target>
+    </sample>
+    <!-- 5 -->
+    <sample>
+      <input>
+        1 1 1 1 1
+        1 0 0 0 0
+        1 1 1 1 0
+        0 0 0 0 1
+        0 0 0 0 1
+        1 0 0 0 1
+        0 1 1 1 0
+      </input>
+      <target>-1 -1 -1 -1 -1 1 -1 -1 -1 -1</target>
+    </sample>
+    <!-- 6 -->
+    <sample>
+      <input>
+        0 0 1 1 0
+        0 1 0 0 0
+        1 0 0 0 0
+        1 1 1 1 0
+        1 0 0 0 1
+        1 0 0 0 1
+        0 1 1 1 0
+      </input>
+      <target>-1 -1 -1 -1 -1 -1 1 -1 -1 -1</target>
+    </sample>
+    <!-- 7 -->
+    <sample>
+      <input>
+        1 1 1 1 1
+        0 0 0 0 1
+        0 0 0 1 0
+        0 0 1 0 0
+        0 1 0 0 0
+        0 1 0 0 0
+        0 1 0 0 0
+      </input>
+      <target>-1 -1 -1 -1 -1 -1 -1 1 -1 -1</target>
+    </sample>
+    <!-- 8 -->
+    <sample>
+      <input>
+        0 1 1 1 0
+        1 0 0 0 1
+        1 0 0 0 1
+        0 1 1 1 0
+        1 0 0 0 1
+        1 0 0 0 1
+        0 1 1 1 0
+      </input>
+      <target>-1 -1 -1 -1 -1 -1 -1 -1 1 -1</target>
+    </sample>
+    <!-- 9 -->
+    <sample>
+      <input>
+        0 1 1 1 0
+        1 0 0 0 1
+        1 0 0 0 1
+        0 1 1 1 1
+        0 0 0 0 1
+        0 0 0 1 0
+        0 1 1 0 0
+      </input>
+      <target>-1 -1 -1 -1 -1 -1 -1 -1 -1 1</target>
+    </sample>
+  </samples>
+</sampleSet>

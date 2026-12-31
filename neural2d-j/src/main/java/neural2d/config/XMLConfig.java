@@ -1,17 +1,21 @@
 package neural2d.config;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.SequenceInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import org.apache.xerces.parsers.DOMParser;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.DOMConfiguration;
 import org.w3c.dom.DOMException;
 import org.w3c.dom.Document;
@@ -37,9 +41,9 @@ public class XMLConfig {
             throws ConfigurationException
     {
         String fileName = file.getPath();
-        try {
-            writeDocument(dom, new FileOutputStream(file));
-        } catch (FileNotFoundException ex) {
+        try (OutputStream os = new FileOutputStream(file)) {
+            writeDocument(dom, os);
+        } catch (IOException ex) {
             throw new ConfigurationException("Exception while writing configuration file '" + fileName + "'.", ex);
         }
     }
@@ -47,11 +51,7 @@ public class XMLConfig {
     public static void writeDocument(Document dom, String fileName)
             throws ConfigurationException
     {
-        try {
-            writeDocument(dom, new FileOutputStream(fileName));
-        } catch (FileNotFoundException ex) {
-            throw new ConfigurationException("Exception while writing configuration file '" + fileName + "'.", ex);
-        }
+        writeDocument(dom, new File(fileName));
     }
 
     public static void writeDocument(Document dom, OutputStream os)
@@ -73,7 +73,7 @@ public class XMLConfig {
             //out.setEncoding("UTF-8");
             String docStr = writer.writeToString(dom.getDocumentElement());
             docStr = docStr.replaceFirst("^<[^>]*>", "");
-            os.write(docStr.getBytes());
+            os.write(docStr.getBytes(StandardCharsets.UTF_8));
         } catch (InstantiationException | IllegalAccessException | ClassNotFoundException | IOException ex) {
             throw new ConfigurationException("Exception while writing configuration file.", ex);
         }
@@ -81,18 +81,15 @@ public class XMLConfig {
 
     public static Document createDocument(String rootNode) throws ConfigurationException
     {
-        Document doc = new org.apache.xerces.dom.DocumentImpl();
+        Document doc;
+        try {
+            doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+        } catch (ParserConfigurationException ex) {
+            throw new ConfigurationException("XML internal error", ex);
+        }
         Node root = doc.createElement(rootNode);
         doc.appendChild(root);
         return doc;
-        /*DOMImplementationRegistry registry;
-        try {
-            registry = DOMImplementationRegistry.newInstance();
-        } catch (ClassNotFoundException | InstantiationException | IllegalAccessException | ClassCastException ex) {
-            throw new ConfigurationException("XML internal error", ex);
-        }
-        DOMImplementation impl = registry.getDOMImplementation("XML");
-        return impl.createDocument(null, rootNode, null);*/
     }
 
     protected static Document getDocument(String configFilename,
@@ -130,30 +127,56 @@ public class XMLConfig {
 
     protected static Document getDocument(InputStream fis, String dtd) throws ConfigurationException
     {
-        DOMParser parser = new DOMParser();
-        InputStream input = new SequenceInputStream(new ByteArrayInputStream(
-                dtd.getBytes()),
-                fis);
         try {
-            parser.setFeature("http://xml.org/sax/features/validation", true);
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setValidating(true);
+            DocumentBuilder parser = factory.newDocumentBuilder();
             SAXErrorHandler eh = new SAXErrorHandler();
             parser.setErrorHandler(eh);
-            parser.parse(new InputSource(input));
+            Document document = parser.parse(new InputSource(prependDTD(fis, dtd)));
             if(eh.exception != null){
                 throw new ConfigurationException("Parse error.", eh.exception);
             }
             if(eh.warning != null){
                 System.err.println(eh.warning);
             }
-        } catch (SAXException | IOException ex) {
+            return document;
+        } catch (ParserConfigurationException | SAXException | IOException ex) {
             throw new ConfigurationException("Parse error.", ex);
         }
-        return parser.getDocument();
+    }
+
+    // Matches an XML declaration, e.g. <?xml version="1.0"?>
+    private static final Pattern XML_DECLARATION =
+            Pattern.compile("^\\s*(<\\?xml\\s.*?\\?>)", Pattern.DOTALL);
+
+    /**
+     * Put our DTD in front of the user's document. An XML declaration may
+     * only appear at the very start, so if the user's document has one, it
+     * replaces the one in the DTD.
+     */
+    private static InputStream prependDTD(InputStream is, String dtd) throws IOException
+    {
+        ByteArrayOutputStream buff = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int len;
+        while((len = is.read(chunk)) >= 0){
+            buff.write(chunk, 0, len);
+        }
+        // ISO-8859-1 maps bytes to chars one-to-one, so the user's bytes
+        // survive the round trip whatever their real encoding is.
+        String doc = new String(buff.toByteArray(), StandardCharsets.ISO_8859_1);
+        Matcher m = XML_DECLARATION.matcher(doc);
+        if(m.find()){
+            dtd = m.group(1) + XML_DECLARATION.matcher(dtd).replaceFirst("");
+            doc = doc.substring(m.end());
+        }
+        return new ByteArrayInputStream((dtd + doc).getBytes(StandardCharsets.ISO_8859_1));
     }
 
     protected static String getNodeContent(Node childNode) throws DOMException
     {
-        return childNode.getChildNodes().item(0).getNodeValue();
+        return childNode.getTextContent().trim();
     }
 
     protected static Iterable<Node> getChildElements(Node elem)
